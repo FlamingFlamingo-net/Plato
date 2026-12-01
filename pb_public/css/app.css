@@ -918,3 +918,6 @@ details.plato-group > .plato-group-list { padding: 0 1rem 0.75rem; }
 #cards > li.plato-log-card--compact > .plato-log-body { gap: 0.2rem; }
 #cards > li.plato-log-card--compact .plato-log-note,
 #cards > li.plato-log-card--compact .plato-log-detail.plato-activity-summary { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; line-clamp: unset; }
+/* Planes de comidas (spec "Feature: Planes de comidas") */
+.plato-mp-notes { margin: 0.15rem 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.plato-mp-actions { position: sticky; bottom: 0; background: var(--background); padding: 0.6rem 0; border-top: 1px solid var(--border); flex-wrap: wrap; gap: 0.5rem; }

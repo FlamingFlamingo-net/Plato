@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Planes de comidas — AHT Fitness</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#2f7d52">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/vendor/basecoat-1.0.2/basecoat.cdn.min.css">
+  <link rel="stylesheet" href="/css/theme.css?v=1">
+  <link rel="stylesheet" href="/css/app.css?v=1">
+  <script defer src="/js/install.js?v=1"></script>
+  <script type="module" src="/js/meal-plans.js?v=1"></script>
+  <script type="module" src="/js/menu.js?v=1"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Saltar al contenido</a>
+  <header class="plato-top">
+    <a class="plato-brand" href="/home.html"><img src="/icons/icon-192.png" alt="" width="28" height="28">AHT Fitness</a>
+    <span class="plato-muted plato-small plato-top-who" id="who"></span>
+    <div class="plato-row">
+      <a class="btn" data-variant="ghost" data-size="sm" href="/home.html">Inicio</a>
+      <a class="btn" data-variant="ghost" data-size="sm" href="/agenda.html">Agenda</a>
+      <a class="btn plato-hide-sm" data-variant="ghost" data-size="sm" href="/templates.html">Plantillas</a>
+      <a class="btn" data-variant="ghost" data-size="sm" href="/settings.html">Ajustes</a>
+      <a class="btn plato-report-link" data-variant="ghost" data-size="sm" href="/report.html" title="Reportar un problema" aria-label="Reportar un problema"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.33 2q2 0 3.67-.67a1 1 0 0 1 1 .2V15a1 1 0 0 1-.4.8A6 6 0 0 1 16 17c-3 0-5-2-8-2a6 6 0 0 0-4 1.5"/></svg><span class="plato-hide-sm">Reportar</span></a>
+      <button class="btn" data-variant="ghost" data-size="sm" type="button" id="sign-out">Salir</button>
+    </div>
+  </header>
+
+  <main id="main" class="plato-main" style="max-width:60rem">
+    <a class="plato-back" href="/home.html?tab=catalog"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Catálogo</a>
+    <div id="list-view" hidden>
+      <div class="plato-row plato-row--between" style="align-items:flex-start;margin-bottom:1.25rem">
+        <div>
+          <h1 class="plato-page-title" style="margin-bottom:0.25rem">Planes de comidas</h1>
+          <p class="plato-muted" style="margin:0">Un día de comidas que reutilizas en las dietas de tus pacientes. Solo tú los ves.</p>
+        </div>
+        <a class="btn" href="/meal-plans.html?new=1" id="new-plan"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Nuevo plan</a>
+      </div>
+      <div id="list-bar"></div>
+      <div role="tabpanel" id="list-panel">
+        <p id="status" class="plato-muted" role="status">Cargando…</p>
+        <ul class="plato-templates" id="list" aria-label="Tus planes de comidas"></ul>
+      </div>
+    </div>
+
+    <div id="edit-view" hidden>
+      <h1 class="plato-page-title" id="mp-title" style="margin-bottom:0.25rem">Plan de comidas</h1>
+      <p class="plato-muted" style="margin:0 0 1rem">Un solo día. Úsalo en la dieta de un paciente con “Usar plan de comidas (día)”: se copia, y si cambias el plan después, las dietas no cambian.</p>
+      <form id="mp-form" class="plato-stack" novalidate>
+        <div class="field"><label for="mp-name">Nombre del plan</label><input class="input" id="mp-name" name="name" maxlength="120" required placeholder="Ej. Plan A — 1,800 kcal"></div>
+        <div class="field"><label for="mp-notes">Notas <span class="plato-muted plato-small">(opcional, solo tú las ves)</span></label><textarea class="textarea" id="mp-notes" name="notes" rows="2" maxlength="1000"></textarea></div>
+        <div class="plato-snacks">
+          <span class="plato-snacks-label" id="mp-snacks-label">Colaciones al día</span>
+          <div class="plato-seg" role="group" aria-labelledby="mp-snacks-label" id="mp-snacks"></div>
+          <span class="plato-muted plato-small" id="mp-snacks-hint"></span>
+        </div>
+        <section class="card" aria-label="Comidas del día">
+          <section class="plato-stack" id="mp-meals"></section>
+        </section>
+        <div class="plato-row plato-row--between plato-mp-actions">
+          <span class="plato-muted plato-small" id="mp-state" role="status"></span>
+          <div class="plato-row">
+            <button class="btn" data-variant="outline" type="button" id="mp-cancel">Cancelar</button>
+            <button class="btn" type="submit" id="mp-save">Guardar plan</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </main>
+</body>
+</html>
