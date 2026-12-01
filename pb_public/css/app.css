@@ -921,3 +921,6 @@ details.plato-group > .plato-group-list { padding: 0 1rem 0.75rem; }
 /* Planes de comidas (spec "Feature: Planes de comidas") */
 .plato-mp-notes { margin: 0.15rem 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .plato-mp-actions { position: sticky; bottom: 0; background: var(--background); padding: 0.6rem 0; border-top: 1px solid var(--border); flex-wrap: wrap; gap: 0.5rem; }
+.plato-up-days { border: 0; padding: 0; margin: 0.75rem 0 0; display: grid; gap: 0.4rem; }
+.plato-up-days legend { font-weight: 600; margin-bottom: 0.25rem; }
+.plato-up-preview { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; font-size: 0.9rem; }

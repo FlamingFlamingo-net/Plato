@@ -97,7 +97,8 @@
             <div class="plato-row plato-row--between" style="align-items:flex-end;gap:0.75rem">
               <div class="field" style="max-width:24rem;flex:1 1 16rem"><label for="d-title">Nombre del plan</label><input class="input" id="d-title" name="title" maxlength="120" placeholder="Plan base"></div>
               <div class="plato-row">
-                <button class="btn" data-variant="outline" data-size="sm" type="button" id="use-template">Usar plantilla</button>
+                <button class="btn" data-variant="outline" data-size="sm" type="button" id="use-template">Usar plantilla (semana)</button>
+                <button class="btn" data-variant="outline" data-size="sm" type="button" id="use-plan">Usar plan de comidas (día)</button>
                 <button class="btn" data-variant="outline" data-size="sm" type="button" id="save-template">Guardar como plantilla</button>
               </div>
             </div>
@@ -115,7 +116,10 @@
             <section class="card" aria-labelledby="day-title">
               <header class="plato-row plato-row--between">
                 <h2 id="day-title">Lunes</h2>
-                <button class="btn" data-variant="outline" data-size="sm" type="button" id="copy-day">Copiar a todos los días</button>
+                <div class="plato-row">
+                  <button class="btn" data-variant="ghost" data-size="sm" type="button" id="save-day-plan">Guardar día como plan</button>
+                  <button class="btn" data-variant="outline" data-size="sm" type="button" id="copy-day">Copiar a todos los días</button>
+                </div>
               </header>
               <section class="plato-stack" id="meal-fields"></section>
             </section>
@@ -280,6 +284,44 @@
         <button class="btn" type="button" id="ut-use" disabled>Usar esta</button>
       </footer>
       <button type="button" aria-label="Cerrar" id="ut-x"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+  </dialog>
+
+  <dialog class="dialog plato-wide-dialog" id="up-dialog" aria-labelledby="up-title">
+    <div>
+      <header><h2 id="up-title">Usar plan de comidas (día)</h2><p>El plan se copia en los días que elijas. Reemplaza las comidas de esos días; los demás no cambian. Podrás revisarlo antes de guardar.</p></header>
+      <section class="plato-template-pick">
+        <p class="plato-muted" id="up-status" role="status">Cargando…</p>
+        <fieldset id="up-list" class="plato-template-list"><legend class="sr-only">Tus planes de comidas</legend></fieldset>
+        <div class="plato-week-preview" id="up-preview" aria-live="polite"></div>
+        <fieldset class="plato-up-days" id="up-days-box" hidden>
+          <legend>¿En qué días?</legend>
+          <div class="plato-row" id="up-quick"></div>
+          <div class="plato-days" id="up-days"></div>
+        </fieldset>
+        <p class="plato-muted plato-small" id="up-note" hidden></p>
+      </section>
+      <footer class="plato-actions">
+        <button class="btn" data-variant="outline" type="button" id="up-cancel">Cancelar</button>
+        <button class="btn" type="button" id="up-use" disabled>Aplicar</button>
+      </footer>
+      <button type="button" aria-label="Cerrar" id="up-x"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="sp-dialog" aria-labelledby="sp-title">
+    <div>
+      <header><h2 id="sp-title">Guardar día como plan</h2><p id="sp-sub">Las comidas de este día quedan como un plan de comidas para usarlo con otros pacientes. Tus pacientes no ven tus planes.</p></header>
+      <form id="sp-form" class="plato-form" novalidate>
+        <section class="plato-form">
+          <div class="field"><label for="sp-name">Nombre del plan</label><input class="input" id="sp-name" maxlength="120" required placeholder="Ej. Plan A — 1,800 kcal"></div>
+        </section>
+        <footer class="plato-actions">
+          <button class="btn" data-variant="outline" type="button" id="sp-cancel">Cancelar</button>
+          <button class="btn" type="submit" id="sp-save">Guardar plan</button>
+        </footer>
+      </form>
+      <button type="button" aria-label="Cerrar" id="sp-x"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
   </dialog>
 

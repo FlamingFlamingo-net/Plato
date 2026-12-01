@@ -37,6 +37,21 @@ export function createPlanEditor({ dishes, closed, onChange }) {
   const stale = () => usedIds().filter(changed);
   const hasGone = () => usedIds().some((id) => !byId.has(id));
   const copyDay = (from) => { const src = plan[from] || {}; for (let d = 1; d <= 7; d++) if (d !== from) plan[d] = structuredClone(src); };
+  // a meal plan's day lands on the chosen days (spec "Feature: Planes de comidas"): a copy that takes the recipes as they are today
+  // (like a template). Lines whose recipe was deleted since are left out; returns how many were left out.
+  const applyDay = (src, days) => {
+    const lines = src || {};
+    let dropped = 0;
+    const out = {};
+    for (const [k, ls] of Object.entries(lines)) {
+      const keep = (Array.isArray(ls) ? ls : []).filter((l) => byId.has(l.dish));
+      dropped += (Array.isArray(ls) ? ls.length : 0) - keep.length;
+      if (keep.length) out[k] = keep.map((l) => ({ dish: l.dish, servings: Number(l.servings), name: byId.get(l.dish).name }));
+    }
+    for (const d of days) plan[d] = structuredClone(out);
+    for (const ls of Object.values(out)) for (const l of ls) { snap[l.dish] = snapOf(byId.get(l.dish)); refresh.add(l.dish); }
+    return dropped;
+  };
   const refreshIds = (ids) => { for (const id of ids) if (byId.has(id)) { snap[id] = snapOf(byId.get(id)); refresh.add(id); } };
 
   // ---- one meal's dish lines + the "Agregar receta" panel
@@ -130,5 +145,5 @@ export function createPlanEditor({ dishes, closed, onChange }) {
       t.free_text ? h('span', { class: 'plato-muted plato-small', text: 'Sin contar el texto libre de las comidas.' }) : null);
   }
 
-  return { load, adopt, clean, hasBad, hasGone, stale, copyDay, refreshIds, slotEl, totalsEl, repaintAll, refreshList: () => [...refresh], get plan() { return plan; }, get snap() { return snap; }, used: usedIds };
+  return { load, adopt, applyDay, isGone: (id) => !byId.has(id), clean, hasBad, hasGone, stale, copyDay, refreshIds, slotEl, totalsEl, repaintAll, refreshList: () => [...refresh], get plan() { return plan; }, get snap() { return snap; }, used: usedIds };
 }

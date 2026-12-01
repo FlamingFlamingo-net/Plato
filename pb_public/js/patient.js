@@ -9,7 +9,7 @@ import { activitySummary } from './activity.js';
 import { weekList, cleanMeals, daysFilled } from './week.js';
 import { createPlanEditor } from './plan-editor.js';
 import { listAll } from './tags.js';
-import { slotLines } from './plan-math.js';
+import { slotLines, lineText, kcalText, dayNumbers } from './plan-math.js';
 import { POSE_LABEL } from './progress-photos.js';
 import { feedbackEl, hasFeedback } from './feedback.js';
 import { feedbackControls } from './feedback-dialog.js';
@@ -405,6 +405,129 @@ utUse.addEventListener('click', () => {
   toast('Plantilla copiada. Revísala y toca “Guardar dieta”.');
 });
 
+// ---------- Planes de comidas (spec "Feature: Planes de comidas") ----------
+// "Usar plan de comidas (día)": copy one saved day onto the chosen days (unsaved until "Guardar dieta").
+// "Guardar día como plan": the day on screen becomes a new plan. Plans are the nutritionist's; patients never see their names.
+const upDialog = document.getElementById('up-dialog');
+const upList = document.getElementById('up-list');
+const upPreview = document.getElementById('up-preview');
+const upStatus = document.getElementById('up-status');
+const upUse = document.getElementById('up-use');
+const upDaysBox = document.getElementById('up-days-box');
+const upNote = document.getElementById('up-note');
+let upPlans = [];
+const upDays = new Set();
+for (const id of ['up-cancel', 'up-x']) document.getElementById(id).addEventListener('click', () => upDialog.close());
+upDialog.addEventListener('click', (e) => { if (e.target === upDialog) upDialog.close(); });
+const upPicked = () => upPlans.find((x) => x.id === upList.querySelector('input:checked')?.value);
+const planMeals = (p) => slotsFor(snacksOf(p)).filter(([k]) => String(p.meals?.['1']?.[k] || '').trim() || slotLines(p.plan, '1', k).length);
+function paintUpDays() {
+  const QUICK = [['Lun–Vie', [1, 2, 3, 4, 5]], ['Fin de semana', [6, 7]], ['Toda la semana', [1, 2, 3, 4, 5, 6, 7]]];
+  document.getElementById('up-quick').replaceChildren(...QUICK.map(([label, ds]) => h('button', {
+    class: 'btn', 'data-variant': 'ghost', 'data-size': 'sm', type: 'button', 'data-quick': label,
+    onclick: () => { upDays.clear(); ds.forEach((d) => upDays.add(d)); paintUpDays(); },
+  }, label)));
+  document.getElementById('up-days').replaceChildren(...WEEKDAYS.map((name, i) => h('button', {
+    class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', type: 'button', 'aria-pressed': String(upDays.has(i + 1)), 'aria-label': name, dataset: { day: String(i + 1) },
+    onclick: () => { upDays.has(i + 1) ? upDays.delete(i + 1) : upDays.add(i + 1); paintUpDays(); },
+  }, name.slice(0, 3))));
+  const p = upPicked();
+  upUse.disabled = !p || !upDays.size;
+  upNote.hidden = !(p && snacksOf(p) > snacks);
+  if (p && snacksOf(p) > snacks) upNote.textContent = `Este plan tiene ${snacksOf(p)} colaciones y la dieta ${snacks}: la dieta pasará a ${snacksOf(p)} colaciones.`;
+}
+document.getElementById('use-plan').addEventListener('click', async () => {
+  upList.querySelectorAll('label').forEach((l) => l.remove());
+  upPreview.replaceChildren();
+  upDaysBox.hidden = true;
+  upNote.hidden = true;
+  upDays.clear();
+  upDays.add(day);
+  upUse.disabled = true;
+  upStatus.hidden = false;
+  upStatus.textContent = 'Cargando…';
+  upDialog.showModal();
+  try {
+    upPlans = sortItems(await list('meal_plans', { filter: 'archived_at = ""', perPage: 500 }), 'name', { name: 'name' });
+  } catch (err) { upStatus.textContent = err.message; return; }
+  if (!upPlans.length) {
+    let archived = 0;
+    try { archived = await count('meal_plans', 'archived_at != ""'); } catch { archived = 0; }
+    upStatus.replaceChildren(archived ? 'No tienes planes activos. Restaura uno en ' : 'Aún no tienes planes de comidas. Créalos en ',
+      h('a', { href: '/meal-plans.html', text: archived ? 'Planes de comidas → Archivados' : 'Catálogo → Planes de comidas' }), ' o toca “Guardar día como plan”.');
+    return;
+  }
+  upStatus.hidden = true;
+  for (const p of upPlans) {
+    const input = h('input', { type: 'radio', name: 'up-pick', value: p.id });
+    input.addEventListener('change', () => {
+      upPreview.replaceChildren(h('ul', { class: 'plato-up-preview' }, ...planMeals(p).map(([k, label]) => h('li', {},
+        h('strong', { text: label }), String(p.meals?.['1']?.[k] || '').trim() ? h('span', { text: ` ${p.meals['1'][k].trim()}` }) : null,
+        ...slotLines(p.plan, '1', k).map((l) => h('span', { class: 'plato-muted', text: ` · ${lineText(l)}` }))))));
+      upDaysBox.hidden = false;
+      paintUpDays();
+    });
+    const totals = dayNumbers(p.plan_calc, '1'), n = planMeals(p).length;
+    upList.append(h('label', { class: 'plato-template-option' }, input,
+      h('span', { class: 'plato-stack-sm' }, h('strong', { text: p.name }),
+        h('span', { class: 'plato-muted plato-small', text: `${n} ${n === 1 ? 'comida' : 'comidas'}${totals ? ` · ${kcalText({ ...totals.total, free_text: totals.free_text })}` : ''}` }))));
+  }
+});
+upUse.addEventListener('click', () => {
+  const p = upPicked();
+  if (!p || !upDays.size) return;
+  const days = [...upDays].sort();
+  const busyDays = days.filter((d) => filledSlots(d));
+  if (busyDays.length && !confirm(`¿Reemplazar las comidas de ${busyDays.map((d) => WEEKDAYS[d - 1].toLowerCase()).join(', ')} con “${p.name}”? Podrás revisarlo antes de guardar.`)) return;
+  for (const d of days) meals[d] = structuredClone(p.meals?.['1'] || {});
+  const dropped = planEd ? planEd.applyDay(p.plan?.['1'], days) : 0;
+  const raised = snacksOf(p) > snacks;
+  if (raised) { snacks = snacksOf(p); renderSnacks(); }
+  day = days[0];
+  setDirty(true);
+  renderDays();
+  renderMeals();
+  upDialog.close();
+  toast(`Plan copiado en ${days.length} ${days.length === 1 ? 'día' : 'días'}.${raised ? ` La dieta ahora tiene ${snacks} colaciones.` : ''}${dropped ? ` Se omitió${dropped === 1 ? ' una receta borrada' : `eron ${dropped} recetas borradas`}.` : ''} Revisa y toca “Guardar dieta”.`);
+});
+
+const spDialog = document.getElementById('sp-dialog');
+const spForm = document.getElementById('sp-form');
+const spName = document.getElementById('sp-name');
+for (const id of ['sp-cancel', 'sp-x']) document.getElementById(id).addEventListener('click', () => spDialog.close());
+spDialog.addEventListener('click', (e) => { if (e.target === spDialog) spDialog.close(); });
+const dayAsPlan = () => {
+  const shown = slotsFor(snacks).map(([k]) => k);
+  const m = Object.fromEntries(shown.map((k) => [k, String(dayMeals(day)[k] || '').trim()]).filter(([, v]) => v));
+  const all = planEd ? planEd.clean() : {};
+  const p = Object.fromEntries(shown.filter((k) => all[day]?.[k]?.length).map((k) => [k, all[day][k]]));
+  return { meals: Object.keys(m).length ? { 1: m } : {}, plan: Object.keys(p).length ? { 1: p } : {} };
+};
+document.getElementById('save-day-plan').addEventListener('click', () => {
+  const d = dayAsPlan();
+  if (!Object.keys(d.meals).length && !Object.keys(d.plan).length) { toast(`El ${WEEKDAYS[day - 1].toLowerCase()} está vacío. Escribe al menos una comida.`, 'error'); return; }
+  spForm.reset();
+  formError(spForm, '');
+  document.getElementById('sp-sub').textContent = `Las comidas del ${WEEKDAYS[day - 1].toLowerCase()} quedan como un plan de comidas para usarlo con otros pacientes. Tus pacientes no ven tus planes.`;
+  spDialog.showModal();
+  spName.focus();
+});
+spForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  formError(spForm, '');
+  const name = spName.value.trim();
+  if (!name) { formError(spForm, 'Escribe un nombre.'); spName.focus(); return; }
+  const d = dayAsPlan();
+  if (planEd && Object.values(d.plan['1'] || {}).flat().some((l) => planEd.isGone(l.dish))) { formError(spForm, 'Este día tiene recetas borradas. Quítalas para guardar el plan.'); return; }
+  try {
+    const [taken] = await list('meal_plans', { filter: `name = ${q(name)}`, perPage: 1, fields: 'id' });
+    if (taken) { formError(spForm, 'Ya tienes un plan con ese nombre.'); spName.focus(); return; }
+    const p = await busy(document.getElementById('sp-save'), () => create('meal_plans', { nutritionist: me.id, name, snacks, ...d, plan_refresh: 'all' }));
+    spDialog.close();
+    toast(`Plan guardado: ${p.name}. Está en Catálogo → Planes de comidas.`);
+  } catch (err) { formError(spForm, err.message); }
+});
+
 // Whether the patient sees calories and macros (patients.show_numbers, off by default; the server only sends them when on).
 const numbersSwitch = document.getElementById('show-numbers');
 const paintNumbersHint = () => { document.getElementById('show-numbers-hint').textContent = numbersSwitch.checked ? 'Encendido: ve las calorías de cada comida y los totales del día.' : 'Apagado: solo ve las recetas y las porciones.'; };
@@ -433,6 +556,8 @@ async function loadDiet() {
   dietForm.title.readOnly = closed;
   document.getElementById('copy-day').hidden = closed;
   document.getElementById('use-template').hidden = closed;
+  document.getElementById('use-plan').hidden = closed;
+  document.getElementById('save-day-plan').hidden = closed;
   dietForm.querySelector('[type=submit]').hidden = closed;
   setDirty(false);
   renderDays();
