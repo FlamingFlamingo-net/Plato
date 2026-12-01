@@ -1919,3 +1919,79 @@ Owner: default "Por secciones"; "aos" on 2–5: names "Con foto" / "Sin foto", o
 3. Each section has its own "Ver más"? (Recommended: yes.)
 4. Compact cards ~11 rem tall, note on one line? (Recommended: yes; adjust after you see it.)
 5. Later, maybe: the same switch on the patient page's Registros. (Recommended: not now; decide after the client uses the home view.)
+
+
+---
+
+## Feature: Planes de comidas — one day of meals, reusable in diets (APPROVED 2026-11-26: owner "aos" on 1–9; BUILT v50, not yet validated by the client)
+
+**Owner (2026-11-26):** "can we work on planes de comidas". Catálogo item #4, decided on 2026-10-26: a **meal plan** ("Plan de comidas") is **one day** of meals; a **diet** ("Dieta") is the week. A diet can be built from meal plans (e.g. Monday–Friday = plan A, weekend = plan B). The home Catálogo shows it as "próximamente" today.
+
+**What already exists.** A diet day holds, per meal, free text plus dishes × servings (v38), with day totals computed by the server. A meal plan reuses exactly that day, saved under a name, so the nutritionist builds a good day once and drops it onto any patient's week.
+
+### Demo loop (nutritionist)
+1. Inicio → Catálogo → **Planes de comidas** → "Nuevo plan".
+2. Name it ("Plan A — 1,800 kcal"). Fill the day: text and/or recipes per meal, colaciones as in a diet. The day totals update as you type.
+3. Guardar. The plan appears in the list with its calories per day.
+4. Open a patient's diet → **"Usar plan de comidas"** → pick "Plan A" → pick the days (quick chips: Lun–Vie, Fin de semana, Toda la semana, or single days) → Aplicar.
+5. Those days now hold the plan's meals. Pick "Plan B" for the weekend. **Guardar dieta.**
+6. The patient sees the diet exactly as today. Nothing new on the patient side.
+7. Shortcut: in a diet, **"Guardar día como plan"** turns the day on screen into a new plan.
+
+### Rules
+- **A copy, not a link.** Applying a plan copies its meals into the diet. Editing the plan later does not change diets that used it, same as recipes (v38 decision 1). The existing "La receta cambió → Actualizar" still works on the copied recipe lines.
+- **Applying replaces** the chosen days' meals (text and recipes). Other days stay as they were. Nothing is saved until "Guardar dieta", like "Usar plantilla"; the editor says which days changed.
+- **Totals:** the server computes a plan's day totals the same way as a diet day (recipes only; "+ texto libre" when a meal also has text).
+- **Colaciones:** a plan has its own number of colaciones (0–4, 2 by default, like a diet).
+- **Archive / restore** (catalogue standard): "Activos (N) | Archivados (N)", the usual sorts (no "Calorías" sort: board card), search by name. An archived plan cannot be applied; diets that used it keep their copy.
+- **Deleted recipes** (same rule as weekly templates): a plan cannot be saved while it holds a deleted recipe line; a diet that already copied it keeps the line with "receta borrada".
+- **Plan names are the nutritionist's.** The patient never sees them; on the patient side a day built from a plan is just part of the diet (owner: "just a generic meal plan").
+- **Ownership:** a nutritionist sees and uses only their own plans and recipes. Recipe lines are server snapshots; numbers a client sends are overwritten.
+- Patients cannot read plans.
+
+### Screens
+| Screen | Who | Live? |
+|---|---|---|
+| **Planes de comidas** (`meal-plans.html`): list; the editor opens as its own view (`meal-plans.html?id=…` / `?new=1`), not a pop-up | nutritionist | static |
+| Patient diet editor: "Usar plan de comidas (día)" and "Guardar día como plan"; the template button becomes "Usar plantilla (semana)" | nutritionist | static |
+| Home Catálogo tile "Planes de comidas" with its count (replaces "próximamente") | nutritionist | static |
+
+### Choices I propose (owner can change any)
+1. **Copy, not link** (above). A plan change never reaches a patient's diet on its own.
+2. **Colaciones mismatch:** if the plan has more colaciones than the diet, applying raises the diet's number to match and says so; nothing is dropped. If it has fewer, the extra colaciones of those days are emptied.
+3. **The patient never sees plan names**, only the diet's meals (plan names like "1,800 kcal" are the nutritionist's own labels).
+4. **"Guardar día como plan"** is included (cheap, mirrors "Guardar como plantilla").
+5. **Not now:** moving Plantillas under Catálogo as "Planes semanales" (a separate small change), plans shared between nutritionists, a weekly average, assigning a plan to a patient without a diet.
+
+### Acceptance (checked on v50 in the test suite: mealplanapi M1–M7, mealplans U1–U5 + W320/W390, mealplanuse D1–D2 + W320/W390; not yet validated by the client)
+1. Create "Plan A" with "Taco de lomo × 3" at breakfast and text at lunch: the list shows the same kcal the server stored; the lunch shows "+ texto libre".
+2. Apply Plan A to Lun–Vie and Plan B to Sáb–Dom of a patient's diet, save, reload: every day holds the right meals; the day totals equal the plans' totals.
+3. Edit Plan A afterwards: the patient's diet is unchanged.
+4. A plan with 3 colaciones applied to a diet with 2: the diet shows 3 and a short note.
+5. Archived plans are missing from "Usar plan de comidas" and come back after "Restaurar".
+6. Another nutritionist cannot list, read or apply my plans (API check); a patient gets nothing.
+7. "Guardar día como plan" creates a plan identical to that day.
+8. 320 / 360 / 390 px: list, editor and the apply dialog fit; full suite, API checks and probe stay green.
+
+### Build plan (3 commits, each tested as committed; deploy after the last)
+- **m1 server:** migration `meal_plans` (nutritionist, name, notes, snacks, meals JSON per slot, plan JSON per slot with recipe snapshots, totals, archived_at; owner-only rules like `diet_templates`), hook reusing `plan_lib.js` for snapshots, totals and ownership; `mealplanapi_check`.
+- **m2 Catálogo page:** `meal-plans.html` + `js/meal-plans.js` (shared tab bar, sorts, archive), the one-day editor reusing `plan-editor.js`, home tile; `mealplans_check`.
+- **m3 diet editor:** "Usar plan de comidas" (plan + day chips) and "Guardar día como plan" in `patient.js`; checks in `plan_check`; spec marked built; validation checklist steps added.
+
+### Decisions (2026-11-26, owner)
+1. Copy, not link. 2. More colaciones in the plan raise the diet's number, with a note. 3. Patients never see plan names ("aos, just a generic meal plan"). 4. "Guardar día como plan" included. 5. Plantillas → "Planes semanales" later (board card). 6. No "Calorías" sort (board card). 7. The editor is its own view, not a pop-up. 8. Deleted recipes follow the template rule. 9. Labels "Usar plantilla (semana)" / "Usar plan de comidas (día)".
+
+### Open questions (answered)
+1. Applying a plan makes a copy (later plan edits never change a diet)? (Recommended: yes.)
+2. More colaciones in the plan than in the diet → raise the diet's number and say so? (Recommended: yes.)
+3. Patients never see plan names? (Recommended: yes.)
+4. Include "Guardar día como plan"? (Recommended: yes.)
+5. Leave Plantillas → "Planes semanales" for later? (Recommended: yes, own small change.)
+
+### Built (v49–v50) and audit
+- **m1 server:** `meal_plans` (migration `1763337600`), `mealplans.pb.js` + `mealplans_lib.js`: one day only, at least one meal, deleted recipes block saving, recipe snapshots and totals through `plan_lib.js`, snacks default 2, archive time from the server. `mealplanapi_check` 12.
+- **m2 Catálogo page (v49):** `meal-plans.html` list (Activos | Archivados, usual sorts, edit / archive / restore / delete) and the one-day editor as its own view (`?id=` / `?new=1`), reusing the diet's day editor; the home Catálogo tile is live with its count. `mealplans_check` 14.
+- **m3 diet editor (v50):** "Usar plantilla (semana)" / "Usar plan de comidas (día)" (plan preview, day chips Lun–Vie / Fin de semana / Toda la semana, a note when the colaciones go up) and "Guardar día como plan". `mealplanuse_check` 14 (fails on the old editor).
+- Addition beyond the draft: applying a plan whose recipe was deleted since leaves that line out and the toast says so (the diet never gets a broken line).
+- **pb-audit (2026-11-29, on the built feature):** another nutritionist, a patient and a guest list 0, cannot read / edit / delete / create in my name, get no realtime events, and learn nothing from filter guesses on the plan text; the owner cannot move a plan to someone else; the patient's diet response carries no plan name; the service worker never caches `/api/`; `audit_probe` 26/26, 0 findings.
+- Full suite: all green except agenda G2, which fails the same on v48 in the last 2 days of a month (board card `t_5a9e1c3e`). Not checked: a real phone.
