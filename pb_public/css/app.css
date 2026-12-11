@@ -924,3 +924,9 @@ details.plato-group > .plato-group-list { padding: 0 1rem 0.75rem; }
 .plato-up-days { border: 0; padding: 0; margin: 0.75rem 0 0; display: grid; gap: 0.4rem; }
 .plato-up-days legend { font-weight: 600; margin-bottom: 0.25rem; }
 .plato-up-preview { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; font-size: 0.9rem; }
+/* Appointment patient picker (search + list in the flow of the form, so it is never clipped by the dialog) */
+.plato-pick-list { list-style: none; margin: 0.25rem 0 0; padding: 0.25rem; max-height: 12rem; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card, var(--background)); }
+.plato-pick-list > li[role=option] { padding: 0.45rem 0.6rem; border-radius: calc(var(--radius) - 2px); cursor: pointer; overflow-wrap: anywhere; }
+.plato-pick-list > li[role=option]:hover { background: var(--muted); }
+.plato-pick-list > li[aria-selected=true] { background: var(--secondary); color: var(--secondary-foreground); font-weight: 600; }
+.plato-pick-none { padding: 0.45rem 0.6rem; color: var(--muted-foreground); font-size: 0.9rem; }

@@ -66,6 +66,66 @@ export function overlaps(all, startPb, minutes, exceptId) {
   return all.filter((a) => a.id !== exceptId && !a.cancelled_at && toDate(a.starts_at).getTime() < e && endOf(a).getTime() > s);
 }
 
+// Patient picker (owner comment 2026-12-11: a plain dropdown gets slow with many patients). An ARIA combobox: typing filters
+// (accents and capitals ignored), focus or the arrow shows every patient, Enter / click picks, Escape closes the list (not the
+// window). The chosen id lives in the hidden <select id="ap-patient">, so saving reads it exactly as before.
+const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function patientPicker(pSel, patients) {
+  const byName = new Intl.Collator('es', { sensitivity: 'base' });
+  const all = [...patients].sort((a, b) => byName.compare(a.name, b.name));
+  const nameOf = (id) => all.find((p) => p.id === id)?.name || '';
+  const list = h('ul', { class: 'plato-pick-list', id: 'ap-patient-list', role: 'listbox', 'aria-label': 'Pacientes', hidden: true });
+  const input = h('input', {
+    class: 'input', id: 'ap-patient-q', type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: 'false',
+    'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': 'ap-patient-list',
+    placeholder: all.length > 1 ? `Busca o elige entre tus ${all.length} pacientes` : 'Elige a tu paciente', disabled: pSel.disabled ? true : null,
+  });
+  input.value = nameOf(pSel.value);
+  let shown = [], active = -1;
+  const setActive = (i) => {
+    active = i;
+    [...list.children].forEach((li, j) => li.setAttribute('aria-selected', String(j === i)));
+    const li = list.children[i];
+    if (li && li.id) { input.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({ block: 'nearest' }); } else input.removeAttribute('aria-activedescendant');
+  };
+  const open = (filter = true) => {
+    const q = filter ? fold(input.value) : '';
+    shown = q ? all.filter((p) => fold(p.name).includes(q)) : all;
+    list.replaceChildren(...(shown.length ? shown.map((p, i) => h('li', {
+      role: 'option', id: `ap-pat-${p.id}`, dataset: { id: p.id }, 'aria-selected': 'false',
+      onmousedown: (e) => e.preventDefault(),   // keep the focus in the input
+      onclick: () => pick(i),
+    }, p.name)) : [h('li', { class: 'plato-pick-none', role: 'presentation', text: 'Ningún paciente coincide.' })]));
+    list.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    setActive(shown.length ? Math.max(0, shown.findIndex((p) => p.id === pSel.value)) : -1);
+  };
+  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; };
+  const choose = (id) => {
+    if (pSel.value !== id) { pSel.value = id; pSel.dispatchEvent(new Event('change', { bubbles: true })); }
+    input.setCustomValidity('');
+  };
+  function pick(i) { const p = shown[i]; if (!p) return; choose(p.id); input.value = p.name; close(); }
+  input.addEventListener('focus', () => { if (!input.disabled) open(false); });
+  input.addEventListener('click', () => { if (list.hidden) open(false); });
+  input.addEventListener('input', () => { if (pSel.value && input.value !== nameOf(pSel.value)) choose(''); open(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (list.hidden) open(false); else if (shown.length) setActive(Math.min(active + 1, shown.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (!list.hidden && shown.length) setActive(Math.max(active - 1, 0)); }
+    else if (e.key === 'Enter') { if (!list.hidden) { e.preventDefault(); pick(active >= 0 ? active : 0); } }
+    else if (e.key === 'Escape') { if (!list.hidden) { e.preventDefault(); e.stopPropagation(); close(); } }
+  });
+  input.addEventListener('blur', () => {
+    // a typed name that matches exactly one patient counts as chosen; otherwise the text must be a chosen patient's name
+    if (!pSel.value) { const q = fold(input.value); const m = q ? all.filter((p) => fold(p.name) === q) : []; if (m.length === 1) { choose(m[0].id); input.value = m[0].name; } }
+    close();
+  });
+  pSel.hidden = true;
+  pSel.tabIndex = -1;
+  pSel.setAttribute('aria-hidden', 'true');
+  return { input, list, check: () => { input.setCustomValidity(pSel.value ? '' : 'Elige un paciente de la lista.'); return !!pSel.value; } };
+}
+
 let dlg;
 // Nueva cita / Editar cita. patients: active patients [{id,name}]; types: list; appt: existing (edit) or null.
 export function appointmentDialog({ me, patients, types, appt = null, note = null, patientId = '', day = todayKey(), onSaved }) {
@@ -76,6 +136,7 @@ export function appointmentDialog({ me, patients, types, appt = null, note = nul
   const pSel = h('select', { class: 'select', id: 'ap-patient', required: true, disabled: editing ? null : !!patientId },
     h('option', { value: '' }, 'Elige a tu paciente…'),
     ...patients.map((p) => h('option', { value: p.id, selected: (appt?.patient || patientId) === p.id }, p.name)));
+  const picker = patientPicker(pSel, patients);
   const dIn = h('input', { class: 'input', type: 'date', id: 'ap-date', required: true, value: appt ? dayKey(appt.starts_at) : day });
   const tIn = h('input', { class: 'input', type: 'time', id: 'ap-time', required: true, step: 300, value: appt ? hhmmOf(appt.starts_at) : '' });
   const mIn = h('input', { class: 'input', type: 'number', id: 'ap-min', required: true, min: 15, max: 240, step: 5, inputmode: 'numeric', value: appt?.duration_min || typeList[0]?.minutes || DEFAULT_MINUTES });
@@ -87,7 +148,7 @@ export function appointmentDialog({ me, patients, types, appt = null, note = nul
   const warn = h('p', { class: 'plato-ap-warn', id: 'ap-warn', role: 'status', hidden: true });
   const form = h('form', { class: 'plato-form', novalidate: true },
     h('section', { class: 'plato-form' },
-      h('div', { class: 'field' }, h('label', { for: 'ap-patient', text: 'Paciente' }), pSel),
+      h('div', { class: 'field plato-pick' }, h('label', { for: 'ap-patient-q', text: 'Paciente' }), picker.input, picker.list, pSel),
       h('div', { class: 'field' }, h('label', { for: 'ap-type', text: 'Tipo de consulta' }), tySel),
       h('div', { class: 'plato-row plato-row--fields' },
         h('div', { class: 'field' }, h('label', { for: 'ap-date', text: 'Día' }), dIn),
@@ -118,6 +179,7 @@ export function appointmentDialog({ me, patients, types, appt = null, note = nul
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     formError(form, '');
+    picker.check();
     if (!form.reportValidity()) return;
     if (Number(mIn.value) % 5) { formError(form, 'La duración va de 5 en 5 minutos.'); mIn.focus(); return; }
     const body = { patient: pSel.value, starts_at: toPb(dIn.value, tIn.value), duration_min: Number(mIn.value), type: tySel.value };
@@ -136,7 +198,7 @@ export function appointmentDialog({ me, patients, types, appt = null, note = nul
     await onSaved?.(saved);
   });
   dlg.showModal();
-  (editing || patientId ? tIn : pSel).focus();
+  (editing || patientId ? tIn : picker.input).focus();
   if (editing) checkOverlap();
 }
 
