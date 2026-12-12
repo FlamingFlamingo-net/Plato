@@ -1995,3 +1995,84 @@ Owner: default "Por secciones"; "aos" on 2–5: names "Con foto" / "Sin foto", o
 - Addition beyond the draft: applying a plan whose recipe was deleted since leaves that line out and the toast says so (the diet never gets a broken line).
 - **pb-audit (2026-11-29, on the built feature):** another nutritionist, a patient and a guest list 0, cannot read / edit / delete / create in my name, get no realtime events, and learn nothing from filter guesses on the plan text; the owner cannot move a plan to someone else; the patient's diet response carries no plan name; the service worker never caches `/api/`; `audit_probe` 26/26, 0 findings.
 - Full suite: all green except agenda G2, which fails the same on v48 in the last 2 days of a month (board card `t_5a9e1c3e`). Not checked: a real phone.
+
+
+---
+
+## Feature: Nutrient breakdown (tables + pie charts) and recipe photos (APPROVED 2026-12-11: owner "aos on all"; s1 BUILT v52, not yet validated by the client; s2, s3 next)
+
+**Owner (2026-12-11):** "for the nutritionist side, when making meals, plans and diets i want to communicate the macro and micronutrients, i'd like a table for each with piecharts to break it down, additionally, i'd like to add pictures to the dishes".
+
+**What exists today.** Ingredients already store, per 100 g, the 5 core numbers (kcal, protein, fat, carbs, fibre) plus up to 17 extras in `extra` (SMAE and USDA differ). Recipes, meal plans and diets only add up the 5 core numbers. Screens show them as one line of text ("378 kcal · P 43.7 g · G 7.5 g · C 33.2 g · Fibra 5.4 g").
+
+**Terms (spanish on screen).** "Macronutrientes" = proteína, grasa, carbohidratos (+ fibra). "Micronutrientes" here = the extras both sources share (table below). The app shows them; it does not judge them.
+
+### What the nutritionist sees
+1. **Recipe builder (Recetas):** under the ingredient lines, a **"Nutrientes por porción"** box:
+   - a **pie chart** of where the calories come from (proteína / grasa / carbohidratos, % of kcal), with the % and grams written next to each slice;
+   - a **macros table** (g and kcal per macro, fibre);
+   - a **micronutrients table** (amount per serving).
+2. **Plan de comidas editor:** the same box for the **whole day**, plus a small "por comida" table (kcal and P/G/C per meal).
+3. **Diet editor (patient → Dieta):** the same box for the **selected day**, under "Total del día" (it replaces that one-line total).
+4. **Recipe photo:** a recipe can have **one photo**. It shows in the Recetas list (thumbnail), in the recipe builder, and next to the recipe name in the "Agregar receta" search.
+
+### Micronutrients shown
+| Shown as | Key | SMAE | USDA |
+|---|---|---|---|
+| Sodio | sodium_mg | yes | yes |
+| Azúcares | sugars_g | yes | yes |
+| Grasa saturada | saturated_fat_g | yes | yes |
+| Colesterol | cholesterol_mg | yes | yes |
+| Calcio | calcium_mg | yes | yes |
+| Hierro | iron_mg | yes | yes |
+| Potasio | potassium_mg | yes | yes |
+| Vitamina A | vitamin_a_ug | yes | yes |
+| Vitamina C | vitamin_c_mg | yes | yes |
+| Ácido fólico | folate_ug | yes | yes |
+
+The rest (magnesio, zinc, vitamina D, B12 = USDA only; fósforo, selenio, poliinsaturada = SMAE only) stay out of v1: with only one source they would read "incompleto" almost everywhere.
+
+### Rules
+- **Missing values are never 0.** If any ingredient lacks a nutrient, the total for that nutrient says **"incompleto"** (same rule as "Fibra: incompleta"). The row shows the partial amount as "al menos 120 mg".
+- **The server computes everything,** like today: a recipe's micronutrients per serving are stored with its nutrition; meal plans and diets add them up in their totals. A client cannot send its own numbers.
+- **Existing recipes are recalculated once** when this ships, so they gain micronutrients. **Saved diets and meal plans keep their snapshots** (v38 rule): their micronutrient rows say "Actualiza las recetas para ver los micronutrientes" until the nutritionist taps the existing **Actualizar**.
+- **Pie chart:** drawn by the app itself (no chart library). Colours are the app's, and every slice also has its name, % and grams in text, so it does not depend on colour. With 0 kcal of macros the chart is replaced by "Sin datos".
+- **Photos:** one per recipe, JPG/PNG/WebP, big phone photos are reduced on the device (same helper as meal photos), private file (only the owner nutritionist can load it). "Quitar foto" removes it.
+- **Patients:** nothing changes. They keep seeing what the numbers switch allows (kcal, P/G/C); no micronutrients, no pie charts, no recipe photos.
+
+### Slices (each shippable on its own)
+- **s1 — recipe photos:** `dishes.photo` (protected), upload / replace / remove in the builder, thumbnails in the list and the search. Small and independent.
+- **s2 — micronutrients on the server:** recipes compute and store them (+ which are incomplete); `plan_lib` adds them to plan and diet totals; one-time recalculation of existing recipes; API checks with hand-made numbers.
+- **s3 — tables and pie charts** in the recipe builder, the meal plan editor and the diet editor; phone layouts.
+
+### Choices I propose (owner can change any)
+1. **Micronutrients = the 10 shared ones** above. Others later, if the data covers them.
+2. **Pie charts for macros only.** Micronutrients have different units (mg, µg, g), so a pie of them would mean nothing; they get a table.
+3. **No "% of daily value" column yet.** It needs an official reference table (age and sex) chosen by the client. Later.
+4. **Diets show the selected day.** A weekly average is already on the Later list.
+5. **Patients see none of this** (only the nutritionist). Showing photos or micronutrients to patients is a later decision for the client.
+6. **Order:** s1 photos first (quick win), then s2, then s3.
+
+### Acceptance (not checked yet)
+1. A recipe with 2 ingredients that both have sodium shows sodium = the hand-calculated sum per serving; one ingredient without vitamin C makes vitamin C "incompleto · al menos X mg".
+2. The pie slices equal protein×4, carbs×4, fat×9 as % of their sum (checked to 0.1 %); the text next to each slice matches.
+3. A meal plan day and a diet day show totals equal to the sum of their recipe lines (server = screen).
+4. An old diet shows "Actualiza las recetas…" in the micronutrient rows; after "Actualizar" + Guardar, the numbers appear.
+5. A recipe photo uploads, shows in the list, the builder and the search; another nutritionist, a patient and a guest cannot load its file URL; "Quitar foto" removes it.
+6. The patient API and screens carry no micronutrients and no photo.
+7. 320 / 390 px: tables and charts fit; full suite, API checks and probe stay green.
+
+### Decisions (2026-12-11, owner "aos on all")
+The 10 shared micronutrients; pie charts for macros only; no % of daily value yet; nutritionist only; order s1 photos → s2 server → s3 tables/charts, each deployed when done.
+
+### Open questions (answered)
+1. Micronutrients = the 10 shared by SMAE and USDA? (Recommended: yes.)
+2. Pie charts for macros only, tables for micronutrients? (Recommended: yes.)
+3. No % of daily value for now (needs a reference table from the client)? (Recommended: yes, later.)
+4. Nutritionist only: patients see no micronutrients, charts or recipe photos? (Recommended: yes for now.)
+5. Build order photos → server → tables/charts, each deployed when done? (Recommended: yes.)
+
+### Slice s1 — built (v52)
+- Nutritionist: one optional photo per recipe (Agregar / Cambiar / Quitar foto in the builder; photos over 1.5 MB reduced on the device); thumbnail in the Recetas list and in the "Agregar receta" search of the diet and meal plan editors. Duplicating a recipe does not copy its photo. Patients: nothing changes.
+- Server: `dishes.photo` (protected, JPG/PNG/WebP, 5 MB, thumbs 120x120 and 400x400); a photo-only save keeps the numbers.
+- Tests: `dishphoto_check` 11 (fails on the old code): the owner loads the file, another nutritionist / a patient / a guest get 404, a non-image is refused. Full suite green; `audit_probe` 26/26, 0 findings. Not checked: a real phone camera upload.
