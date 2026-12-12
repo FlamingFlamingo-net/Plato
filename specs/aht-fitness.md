@@ -2084,3 +2084,45 @@ The 10 shared micronutrients; pie charts for macros only; no % of daily value ye
 ### Slice s3 — built (v54)
 - Nutritionist: a "Nutrientes" box in the recipe builder (per serving, live), the Plan de comidas editor (day + "Por comida" table) and the diet editor (selected day): pie of macro calories (plain SVG, every slice also in text), macros table, micronutrients table ("incompleto · al menos X"); old diets say "actualiza las recetas para verlos". Patients: nothing changes.
 - Tests: `nutbox_check` 9 (fails on the old code): pie 22/50/27 % and micronutrients equal the hand calculation; screen = server in all three editors; the patient sees none of it; 320/390 px fit (fixed during build: Basecoat tables don't wrap, so long cells overflowed at 320 px). Full suite green; `audit_probe` 0 findings. Not checked: a real phone.
+
+
+---
+
+## Design: "Desglose" — the nutrient breakdown in every catalogue list (APPROVED 2026-12-12: owner "aos" on 1–3; BUILT v56, not yet validated by the client)
+
+**Owner (2026-12-12):** the "see more" buttons in Ingredientes, Recetas ("Ver ingredientes") and Dietas ("Ver semana") become **"Desglose"** and show the nutrient breakdown of the Nutrient breakdown feature (macros, micronutrients, pie chart). Planes de comidas gets the same button.
+
+### What the nutritionist sees
+| List | Today | With "Desglose" (opens inside the card / row, like today) |
+|---|---|---|
+| **Ingredientes** | the name opens a text list of extra values | the name opens the box **per 100 g**: pie, macros table, the 10 micronutrients ("sin dato" when the source has none) |
+| **Recetas** | "Ver ingredientes" → ingredient lines | **"Desglose"** → ingredient lines + the box **per serving** |
+| **Dietas (Plantillas)** | "Ver semana" → the week | **"Desglose"** → the week + day chips Lun … Dom; the box for the chosen day |
+| **Planes de comidas** | (nothing) | **"Desglose"** → the day's meals + the box + "Por comida" |
+
+- The numbers are the ones the server stored (no new arithmetic). Recipes, plans and templates saved before micronutrients existed say "actualiza las recetas…" as in the editors.
+- Nutritionist only; patients see nothing new.
+
+### Choices I propose (owner can change any)
+1. **Ingredientes keeps the name as the button** (the row already opens when you click the name) and adds a small "Desglose" label on it, so the table does not get a new column.
+2. **Dietas show one day at a time** (day chips), not 7 boxes stacked.
+3. **Template days without recipes** say "Este día solo tiene texto libre: sin números."
+
+### Acceptance (checked on v56 in the test suite: desglose_check 10, backlink_check 7; not yet validated by the client)
+1. Each of the 4 lists has "Desglose"; opening it shows the pie and both tables with the stored numbers (checked against the server).
+2. An ingredient with no vitamin C shows "Vitamina C: sin dato".
+3. A template: switching day chips changes the box to that day's totals.
+4. 320 / 390 px: everything fits; full suite and probe stay green.
+
+### Decisions (2026-12-12, owner)
+1–3 as recommended. Also: every Catálogo page's back link follows where the user came from (owner "yes"); Plantillas first (owner item 1). The owner's item 2 was dropped ("ignore").
+
+### Open questions (answered)
+1. Ingredientes: the name stays the button, labelled "Desglose"? (Recommended: yes.)
+2. Dietas: one day at a time with day chips? (Recommended: yes.)
+3. Build all 4 lists in one commit? (Recommended: yes, it is one small change.)
+
+### Built (v56)
+- Ingredientes: the name (labelled "Desglose" by CSS) opens the box per 100 g ("sin dato" for values the source lacks). Recetas: "Ver ingredientes" → "Desglose" (lines + box per serving). Dietas: "Ver semana" → "Desglose" (week + day chips, one day's box; text-only days "sin números"). Planes de comidas: new "Desglose" (meals + box + "Por comida").
+- Back links (`js/back.js`): Plantillas, Recetas, Ingredientes and Planes de comidas go back to the app page the user came from, labelled with its name; opened directly → Catálogo. The plan editor's back link → Planes de comidas.
+- Tests: `desglose_check` 10 (3/9 on the old screens), `backlink_check` 7; `plan_check` E6 now also finds the "Desglose" button. Full suite green; `audit_probe` 0 findings. Not checked: a real phone.
