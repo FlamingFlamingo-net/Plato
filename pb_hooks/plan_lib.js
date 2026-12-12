@@ -4,6 +4,7 @@
 // changes because a dish changed: the snapshot is only renewed when the nutritionist asks (body.plan_refresh = [dish ids] | "all").
 
 const KEYS = ["kcal", "protein_g", "fat_g", "carbs_g", "fiber_g"];
+const MICROS = ["sodium_mg", "sugars_g", "saturated_fat_g", "cholesterol_mg", "calcium_mg", "iron_mg", "potassium_mg", "vitamin_a_ug", "vitamin_c_mg", "folate_ug"];   // = dishes_lib.MICROS
 const SLOTS = ["snack_early", "breakfast", "snack_am", "lunch", "snack_pm", "dinner", "snack_night"];
 const SNACKS_SHOWN = [[], ["snack_pm"], ["snack_am", "snack_pm"], ["snack_am", "snack_pm", "snack_night"], ["snack_early", "snack_am", "snack_pm", "snack_night"]];
 const MAX_PER_SLOT = 8, MIN_SERVINGS = 0.25, MAX_SERVINGS = 20;
@@ -74,6 +75,11 @@ function build(app, rec, original, refresh) {
     const per = {};
     for (const k of KEYS) per[k] = Number(n[k]) || 0;
     if (n.fiber_incomplete) per.fiber_incomplete = true;   // a food without a fibre value: the fibre total is a floor
+    if (isObj(n.micros)) {   // recipes saved before micronutrients existed have none: the plan's totals say "stale" until refreshed
+      per.micros = {};
+      for (const k of MICROS) per.micros[k] = Number(n.micros[k]) || 0;
+      per.micros_incomplete = Array.isArray(n.micros_incomplete) ? n.micros_incomplete.filter((k) => MICROS.includes(k)) : [];
+    }
     dishes[id] = { name: dish.getString("name"), serving_unit: dish.getString("serving_unit"), per_serving: per, at: dish.getString("computed_at") };
   }
   for (const d of Object.keys(clean)) for (const k of Object.keys(clean[d])) for (const l of clean[d][k]) { l.name = dishes[l.dish].name; l.unit = dishes[l.dish].serving_unit; }
@@ -92,6 +98,8 @@ function build(app, rec, original, refresh) {
       for (const key of KEYS) s[key] = 0;
       for (const l of lines) for (const key of KEYS) s[key] += l.servings * dishes[l.dish].per_serving[key];
       for (const key of KEYS) { s[key] = round4(s[key]); total[key] += s[key]; }
+      addMicros(s, lines.map((l) => [l.servings, dishes[l.dish].per_serving]));
+      mergeMicros(total, s);
       if (lines.some((l) => dishes[l.dish].per_serving.fiber_incomplete)) { s.fiber_incomplete = true; total.fiber_incomplete = true; }
       s.free_text = !!t;
       if (t) free = true;
@@ -102,9 +110,47 @@ function build(app, rec, original, refresh) {
     // a shown meal with free text only makes the day's total partial too
     for (const k of shown) if (!(slots[k]) && text(meals, d, k)) free = true;
     for (const key of KEYS) total[key] = round4(total[key]);
+    if (total.micros) for (const k of MICROS) total.micros[k] = round4(total.micros[k]);
     days[d] = { slots: slots, total: total, free_text: free };
   }
   return { plan: clean, calc: { dishes: dishes, days: days } };
 }
 
-module.exports = { build, jget, KEYS, SLOTS };
+// micronutrients of one meal: servings x per-serving values; incomplete = any line incomplete; stale = a line's snapshot has none
+function addMicros(s, parts) {
+  const m = {}, inc = {};
+  for (const k of MICROS) m[k] = 0;
+  let stale = false;
+  for (const [servings, per] of parts) {
+    if (!per.micros) { stale = true; continue; }
+    for (const k of MICROS) m[k] += servings * (Number(per.micros[k]) || 0);
+    for (const k of per.micros_incomplete || []) inc[k] = true;
+  }
+  for (const k of MICROS) m[k] = round4(m[k]);
+  s.micros = m;
+  s.micros_incomplete = MICROS.filter((k) => inc[k]);
+  if (stale) s.micros_stale = true;
+}
+function mergeMicros(total, s) {
+  if (!total.micros) { total.micros = {}; for (const k of MICROS) total.micros[k] = 0; total.micros_incomplete = []; }
+  for (const k of MICROS) total.micros[k] += s.micros[k];
+  for (const k of s.micros_incomplete) if (!total.micros_incomplete.includes(k)) total.micros_incomplete.push(k);
+  total.micros_incomplete.sort((a, b) => MICROS.indexOf(a) - MICROS.indexOf(b));
+  if (s.micros_stale) total.micros_stale = true;
+}
+
+// Patients never receive micronutrients (spec decision 4), even with the numbers switch on: strip them from a plan_calc.
+function stripMicros(calc) {
+  if (!isObj(calc)) return calc;
+  const drop = (o) => { if (isObj(o)) { delete o.micros; delete o.micros_incomplete; delete o.micros_stale; } };
+  for (const id of Object.keys(calc.dishes || {})) drop(calc.dishes[id] && calc.dishes[id].per_serving);
+  for (const d of Object.keys(calc.days || {})) {
+    const day = calc.days[d];
+    if (!isObj(day)) continue;
+    drop(day.total);
+    for (const k of Object.keys(day.slots || {})) drop(day.slots[k]);
+  }
+  return calc;
+}
+
+module.exports = { build, jget, KEYS, MICROS, SLOTS, stripMicros };

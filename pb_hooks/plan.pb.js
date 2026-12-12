@@ -29,7 +29,13 @@ onRecordEnrich((e) => {
   try {
     const info = typeof e.requestInfo === "function" ? e.requestInfo() : e.requestInfo;   // a field on this event
     const a = info && info.auth;
-    if (a && a.collection().name === "patients" && !a.getBool("show_numbers")) e.record.hide("plan_calc");
+    if (a && a.collection().name === "patients") {
+      if (!a.getBool("show_numbers")) e.record.hide("plan_calc");
+      else {   // numbers on: kcal and P/G/C only, never micronutrients (spec "Feature: Nutrient breakdown", decision 4)
+        const P = require(`${__hooks}/plan_lib.js`);
+        e.record.set("plan_calc", P.stripMicros(P.jget(e.record, "plan_calc")));
+      }
+    }
   } catch (err) { e.record.hide("plan_calc"); }   // when in doubt, show no numbers
   e.next();
 }, "diets");
