@@ -3,11 +3,14 @@
 // filters, sort and tags, plus the Equivalentes tab (SMAE groups) and Descargas (full CSV per source, JSON for an AI assistant;
 // downloads ignore search and filters, so they live in their own tab).
 import { requireRole, signOut } from './api.js';
+import { nutrientBox, ingredientNutrition } from './nutrients.js';
+import { backFromReferrer } from './back.js';
 import { h, icon, num } from './ui.js';
 import { listAll, loadTags, linksFor, mountTagChips, tagBadges, openTagDialog, normText } from './tags.js';
 import { SOURCES, sourceOf, SOURCE_TAB, SOURCE_SHORT, SOURCE_LINE, equivalentText, fiberMissing } from './sources.js';
 
 const me = await requireRole('nutritionists');
+backFromReferrer(document.querySelector('.plato-back'));
 document.getElementById('who').textContent = me.name;
 document.getElementById('sign-out').addEventListener('click', signOut);
 
@@ -160,8 +163,11 @@ async function render() {
   if (!out.length) { view.replaceChildren(h('div', { class: 'plato-empty-state' }, h('strong', { text: 'Ningún ingrediente coincide' }), h('span', { text: tab === 'usda' ? 'Los nombres de USDA están en inglés: prueba “beans”, “rice”… o busca en la pestaña SMAE.' : 'Prueba con otra palabra o quita los filtros.' }))); return; }
   const tb = h('tbody', {});
   for (const r of page) {
-    const detail = h('tr', { class: 'plato-ing-detail', hidden: true }, h('td', { colspan: '6' }, h('ul', {}, ...detailText(r).map((x) => h('li', { text: x })))));
-    const btn = h('button', { class: 'plato-ing-name', type: 'button', 'aria-expanded': 'false', onclick: () => { detail.hidden = !detail.hidden; btn.setAttribute('aria-expanded', String(!detail.hidden)); } }, r.name);
+    const cell = h('td', { colspan: '6' }, h('ul', {}, ...detailText(r).map((x) => h('li', { text: x }))));
+    const detail = h('tr', { class: 'plato-ing-detail', hidden: true }, cell);
+    const btn = h('button', { class: 'plato-ing-name', type: 'button', 'aria-expanded': 'false', title: 'Desglose por 100 g',
+      onclick: () => { detail.hidden = !detail.hidden; btn.setAttribute('aria-expanded', String(!detail.hidden));
+        if (!detail.hidden && !cell.querySelector('.plato-nut')) cell.append(nutrientBox(ingredientNutrition(r), { title: 'Desglose por 100 g', missing: 'none' })); } }, r.name);
     const td = (label, v, extra = {}) => h('td', { 'data-label': label, text: v, ...extra });
     const group = r.groups?.[0]?.group, eq = equivalentText(r);
     tb.append(h('tr', {},

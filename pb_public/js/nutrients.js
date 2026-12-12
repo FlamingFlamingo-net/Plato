@@ -41,7 +41,8 @@ function pie(shares, label) {
 
 const amount = (v, unit) => `${num(v, unit === 'g' ? 1 : 0)} ${unit}`;
 
-export function nutrientBox(n, { title = 'Nutrientes', id } = {}) {
+// missing: 'floor' (a total: "incompleto · al menos X") or 'none' (one food: "sin dato")
+export function nutrientBox(n, { title = 'Nutrientes', id, missing = 'floor', staleText } = {}) {
   const shares = macroShares(n);
   const pctText = (s) => `${num(s.pct, 0)} %`;
   const chart = shares
@@ -53,7 +54,7 @@ export function nutrientBox(n, { title = 'Nutrientes', id } = {}) {
     : h('p', { class: 'plato-muted plato-small plato-nut-none', text: 'Sin datos de macronutrientes.' });
   const macroRows = [
     ...MACROS.map(([k, label, f]) => h('tr', {}, h('th', { scope: 'row', text: label }), h('td', { text: `${num(Number(n?.[k]) || 0)} g` }), h('td', { text: `${num((Number(n?.[k]) || 0) * f, 0)} kcal` }))),
-    h('tr', {}, h('th', { scope: 'row', text: 'Fibra' }), h('td', { text: n?.fiber_incomplete ? `incompleta · al menos ${num(Number(n?.fiber_g) || 0)} g` : `${num(Number(n?.fiber_g) || 0)} g` }), h('td', { text: '' })),
+    h('tr', {}, h('th', { scope: 'row', text: 'Fibra' }), h('td', { text: n?.fiber_incomplete ? (missing === 'none' ? 'sin dato' : `incompleta · al menos ${num(Number(n?.fiber_g) || 0)} g`) : `${num(Number(n?.fiber_g) || 0)} g` }), h('td', { text: '' })),
   ];
   const macros = h('table', { class: 'table plato-nut-table', 'data-table': 'macros' },
     h('caption', { text: `Macronutrientes · ${num(Number(n?.kcal) || 0, 0)} kcal en total` }),
@@ -61,16 +62,23 @@ export function nutrientBox(n, { title = 'Nutrientes', id } = {}) {
     h('tbody', {}, ...macroRows));
   let micros;
   if (n?.micros_stale || !n?.micros) {
-    micros = h('p', { class: 'plato-nut-stale', 'data-table': 'micros', role: 'status', text: 'Micronutrientes: actualiza las recetas para verlos (botón “Actualizar”). Esta dieta guardó sus recetas antes de que existieran.' });
+    micros = h('p', { class: 'plato-nut-stale', 'data-table': 'micros', role: 'status', text: staleText || 'Micronutrientes: actualiza las recetas para verlos (botón “Actualizar”). Esta dieta guardó sus recetas antes de que existieran.' });
   } else {
     const inc = new Set(n.micros_incomplete || []);
     micros = h('table', { class: 'table plato-nut-table', 'data-table': 'micros' },
       h('caption', { text: 'Micronutrientes' }),
       h('thead', {}, h('tr', {}, h('th', { scope: 'col', text: 'Nutriente' }), h('th', { scope: 'col', text: 'Cantidad' }))),
       h('tbody', {}, ...MICROS.map(([k, label, unit]) => h('tr', { dataset: { micro: k } }, h('th', { scope: 'row', text: label }),
-        h('td', { class: inc.has(k) ? 'is-incomplete' : null, text: inc.has(k) ? `incompleto · al menos ${amount(Number(n.micros[k]) || 0, unit)}` : amount(Number(n.micros[k]) || 0, unit) })))));
+        h('td', { class: inc.has(k) ? 'is-incomplete' : null, text: inc.has(k) ? (missing === 'none' ? 'sin dato' : `incompleto · al menos ${amount(Number(n.micros[k]) || 0, unit)}`) : amount(Number(n.micros[k]) || 0, unit) })))));
   }
   return h('section', { class: 'plato-nut', id, 'aria-label': title }, h('h3', { class: 'plato-nut-title', text: title }), chart, h('div', { class: 'plato-nut-tables' }, macros, micros));
+}
+
+// one ingredient per 100 g in the box's shape (micronutrients from extra; a value the source lacks is "sin dato")
+export function ingredientNutrition(r) {
+  const ex = r.extra || {}, micros = {}, inc = [];
+  for (const [k] of MICROS) { const v = ex[k]; if (typeof v === 'number' && Number.isFinite(v)) micros[k] = v; else { micros[k] = 0; inc.push(k); } }
+  return { kcal: r.kcal, protein_g: r.protein_g, fat_g: r.fat_g, carbs_g: r.carbs_g, fiber_g: r.fiber_g, fiber_incomplete: !!ex.fiber_missing, micros, micros_incomplete: inc };
 }
 
 // "por comida": kcal and P / G / C of each meal (meal plan editor)

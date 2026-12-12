@@ -7,7 +7,10 @@ import { listState, mountListBar, sortItems } from './list-tabs.js';
 import { h, icon, toast, formError, busy, offlineBanner, shortDate } from './ui.js';
 import { cleanMeals } from './week.js';
 import { createPlanEditor } from './plan-editor.js';
-import { kcalText, dayNumbers, slotLines } from './plan-math.js';
+import { kcalText, dayNumbers, slotLines, lineText } from './plan-math.js';
+import { nutrientBox, perMealTable } from './nutrients.js';
+import { backFromReferrer } from './back.js';
+import { SLOT_LABEL } from './api.js';
 
 offlineBanner();
 const me = await requireRole('nutritionists');
@@ -21,7 +24,9 @@ const DAY = '1';
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const mealsIn = (p) => slotsFor(snacksOf(p)).filter(([k]) => String(p.meals?.[DAY]?.[k] || '').trim() || slotLines(p.plan, DAY, k).length);
 
-if (editId || isNew) openEditor(); else openList();
+const back = document.querySelector('.plato-back');
+if (editId || isNew) { back.href = '/meal-plans.html'; back.replaceChildren(...[back.querySelector('svg')].filter(Boolean), 'Planes de comidas'); openEditor(); }
+else { backFromReferrer(back); openList(); }
 
 // ---------- List ----------
 function openList() {
@@ -59,12 +64,23 @@ function openList() {
     }
     listEl.replaceChildren(...plans.map((p) => {
       const n = mealsIn(p).length, totals = dayNumbers(p.plan_calc, DAY);
+      const desglose = h('section', { class: 'plato-desglose', hidden: true },
+        h('ul', { class: 'plato-up-preview' }, ...mealsIn(p).map(([k, label]) => h('li', {}, h('strong', { text: label }),
+          String(p.meals?.[DAY]?.[k] || '').trim() ? h('span', { text: ` ${p.meals[DAY][k].trim()}` }) : null,
+          ...slotLines(p.plan, DAY, k).map((l) => h('span', { class: 'plato-muted', text: ` · ${lineText(l)}` }))))),
+        totals ? nutrientBox(totals.total, { title: 'Desglose del día', staleText: 'Micronutrientes: abre el plan, toca “Actualizar” en las recetas y guárdalo.' })
+          : h('p', { class: 'plato-muted plato-small', text: 'Este plan no tiene recetas (solo texto): sin números.' }),
+        totals ? perMealTable(totals.slots, Object.fromEntries(slotsFor(snacksOf(p)).map(([k]) => [k, SLOT_LABEL[k]]))) : null);
+      const toggle = h('button', { class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', type: 'button', 'aria-expanded': 'false', 'data-action': 'desglose',
+        onclick: () => { desglose.hidden = !desglose.hidden; toggle.setAttribute('aria-expanded', String(!desglose.hidden)); toggle.lastChild.textContent = desglose.hidden ? 'Desglose' : 'Ocultar desglose'; } },
+        icon('eye', 16), h('span', { text: 'Desglose' }));
       const facts = [plural(n, 'comida', 'comidas'), totals ? kcalText({ ...totals.total, free_text: totals.free_text }) : 'Solo texto, sin recetas',
         p.archived_at ? `archivado ${shortDate(p.archived_at)}` : `cambiado ${shortDate(p.updated)}`].join(' · ');
       return h('li', { class: 'card', dataset: { id: p.id } },
         h('header', { class: 'plato-row plato-row--between' },
           h('div', {}, h('h2', { text: p.name }), h('p', { text: facts }), p.notes ? h('p', { class: 'plato-muted plato-small plato-mp-notes', text: p.notes }) : null),
           h('div', { class: 'plato-row' },
+            toggle,
             p.archived_at
               ? h('button', { class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', type: 'button', 'data-action': 'restore', onclick: (ev) => setArchived(p, false, ev.currentTarget) }, icon('undo', 16), 'Restaurar')
               : h('a', { class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', href: `/meal-plans.html?id=${encodeURIComponent(p.id)}`, 'data-action': 'edit', 'aria-label': `Editar ${p.name}` }, 'Editar'),
@@ -77,7 +93,8 @@ function openList() {
                 toast('Plan borrado.');
                 load();
               },
-            }, icon('trash', 16)))));
+            }, icon('trash', 16)))),
+        desglose);
     }));
   }
   load();

@@ -8,7 +8,12 @@ import { weekList, daysFilled } from './week.js';
 import { snacksOf } from './api.js';
 import { loadTags, linksFor, mountTagChips, tagBadges, openTagDialog } from './tags.js';
 
+import { backFromReferrer } from './back.js';
+import { nutrientBox } from './nutrients.js';
+import { WEEKDAYS } from './api.js';
+
 offlineBanner();
+backFromReferrer(document.querySelector('.plato-back'));
 const me = await requireRole('nutritionists');
 document.getElementById('who').textContent = me.name;
 document.getElementById('sign-out').addEventListener('click', signOut);
@@ -63,14 +68,27 @@ async function load() {
   listEl.replaceChildren(...templates.map((t) => {
     const n = daysFilled(t.meals, snacksOf(t), t.plan);
     const preview = h('section', { class: 'plato-week-preview', hidden: true }, weekList(t.meals || {}, snacksOf(t), t.plan)); // hidden = no empty gap
+    // the chosen day's breakdown (one day at a time, owner decision 2)
+    const dayBox = h('div', { class: 'plato-desglose-day' });
+    let chosen = 1;
+    const chips = h('div', { class: 'plato-days', role: 'group', 'aria-label': 'Día del desglose' });
+    const paintDay = () => {
+      chips.replaceChildren(...WEEKDAYS.map((name, i) => h('button', { class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', type: 'button', 'aria-pressed': String(chosen === i + 1), 'aria-label': name, dataset: { day: String(i + 1) },
+        onclick: () => { chosen = i + 1; paintDay(); } }, name.slice(0, 3))));
+      const d = t.plan_calc?.days?.[String(chosen)];
+      dayBox.replaceChildren(d ? nutrientBox(d.total, { title: `Desglose del ${WEEKDAYS[chosen - 1].toLowerCase()}` })
+        : h('p', { class: 'plato-muted plato-small', text: 'Este día no tiene recetas (solo texto libre o nada): sin números.' }));
+    };
+    paintDay();
+    preview.append(h('div', { class: 'plato-desglose' }, chips, dayBox));
     const toggle = h('button', {
       class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', type: 'button', 'aria-expanded': 'false',
       onclick: () => {
         preview.hidden = !preview.hidden;
         toggle.setAttribute('aria-expanded', String(!preview.hidden));
-        toggle.lastChild.textContent = preview.hidden ? 'Ver semana' : 'Ocultar semana';
+        toggle.lastChild.textContent = preview.hidden ? 'Desglose' : 'Ocultar desglose';
       },
-    }, icon('eye', 16), h('span', { text: 'Ver semana' }));
+    }, icon('eye', 16), h('span', { text: 'Desglose' }));
     return h('li', { class: 'card', dataset: { id: t.id } },
       h('header', { class: 'plato-row plato-row--between' },
         h('div', {},

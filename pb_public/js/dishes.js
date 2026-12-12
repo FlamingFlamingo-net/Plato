@@ -8,10 +8,12 @@ import { h, icon, toast, busy, num, shortDate, offlineBanner } from './ui.js';
 import { listAll, loadTags, linksFor, mountTagChips, tagBadges, openTagDialog, normText } from './tags.js';
 import { compute, unitsOf, MAX_LINES } from './dish-math.js';
 import { nutrientBox } from './nutrients.js';
+import { backFromReferrer } from './back.js';
 import { fiberText } from './plan-math.js';
 import { sourceOf, sourceBadge, equivalentText } from './sources.js';
 
 offlineBanner();
+backFromReferrer(document.querySelector('.plato-back'));
 const me = await requireRole('nutritionists');
 document.getElementById('who').textContent = me.name;
 document.getElementById('sign-out').addEventListener('click', signOut);
@@ -86,10 +88,11 @@ function card(d, links) {
   const detail = h('section', { class: 'plato-dish-lines', hidden: true },
     h('ul', {}, ...items.map((x) => h('li', {}, h('span', { text: `${x.name || 'Ingrediente'}${x.state && x.state !== 'otro' ? ` (${x.state})` : ''}` }),
       h('b', { text: x.missing ? 'ya no existe' : `${num(x.amount, 2)} ${x.unit}${x.unit !== 'g' && x.grams ? ` = ${num(x.grams, 1)} g` : ''}` })))),
-    d.notes ? h('p', { class: 'plato-muted plato-small', text: d.notes }) : null);
+    d.notes ? h('p', { class: 'plato-muted plato-small', text: d.notes }) : null,
+    nutrientBox(d.nutrition || {}, { title: `Desglose por 1 ${d.serving_unit}`, staleText: 'Micronutrientes: guarda la receta otra vez para calcularlos.' }));
   const toggle = h('button', { class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', type: 'button', 'aria-expanded': 'false',
-    onclick: () => { detail.hidden = !detail.hidden; toggle.setAttribute('aria-expanded', String(!detail.hidden)); toggle.lastChild.textContent = detail.hidden ? 'Ver ingredientes' : 'Ocultar ingredientes'; } },
-  icon('eye', 16), h('span', { text: 'Ver ingredientes' }));
+    onclick: () => { detail.hidden = !detail.hidden; toggle.setAttribute('aria-expanded', String(!detail.hidden)); toggle.lastChild.textContent = detail.hidden ? 'Desglose' : 'Ocultar desglose'; } },
+  icon('eye', 16), h('span', { text: 'Desglose' }));
   const act = (label, ic, fn, extra = {}) => h('button', { class: 'btn', 'data-variant': 'ghost', 'data-size': 'sm', type: 'button', ...extra, onclick: (ev) => fn(ev.currentTarget) }, ic ? icon(ic, 16) : null, label);
   return h('li', { class: 'card plato-dish', dataset: { id: d.id } },
     h('header', { class: 'plato-row plato-row--between' },

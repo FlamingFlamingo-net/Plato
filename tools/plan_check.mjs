@@ -178,9 +178,9 @@ await step('E6', async () => {
   const T = await open(1366, 900, '/templates.html');
   await T.waitFor(`document.querySelector('#list > li, .plato-template, #list li')`, 15000);
   const txt = await T.eval(`document.body.innerText`);
-  const btn = await T.eval(`[...document.querySelectorAll('button')].filter((b) => /Ver|vista|semana/i.test(b.textContent)).length`);
+  const btn = await T.eval(`[...document.querySelectorAll('button')].filter((b) => /Desglose|Ver|vista|semana/i.test(b.textContent)).length`);
   check('E6 the Plantillas page counts the days with meals for a dishes-only template (7 días)', /7 días/.test(txt), txt.slice(0, 300));
-  await T.eval(`[...document.querySelectorAll('button')].find((b) => /Ver|vista|semana/i.test(b.textContent))?.click()`);
+  await T.eval(`[...document.querySelectorAll('button')].find((b) => /Desglose|Ver|vista|semana/i.test(b.textContent))?.click()`);
   await sleep(300);
   check('E6 its preview lists "3 × Taco de lomo"', (await T.eval(`document.body.innerText`)).includes('3 × Taco de lomo'));
   // use it on Carlos

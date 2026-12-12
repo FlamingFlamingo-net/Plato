@@ -960,3 +960,9 @@ details.plato-group > .plato-group-list { padding: 0 1rem 0.75rem; }
 .plato-nut-table td.is-incomplete { color: var(--muted-foreground); font-style: italic; }
 .plato-nut-stale { margin: 0; padding: 0.5rem 0.65rem; border-radius: var(--radius); background: oklch(0.96 0.05 85); color: oklch(0.42 0.1 60); font-size: 0.85rem; }
 .plato-nut-meals { margin-top: 0.25rem; }
+/* "Desglose" in the catalogue lists (spec "Design: Desglose") */
+.plato-desglose { display: grid; gap: 0.6rem; margin-top: 0.75rem; min-width: 0; }
+.plato-desglose .plato-nut { border-top: 0; padding-top: 0; }
+.plato-ing-name::after { content: "Desglose"; margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.7rem; font-weight: 500; color: var(--muted-foreground); vertical-align: 0.1rem; }
+.plato-ing-name[aria-expanded="true"]::after { content: "Ocultar"; }
+.plato-ing-detail td { min-width: 0; }
