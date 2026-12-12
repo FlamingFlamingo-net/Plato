@@ -1999,7 +1999,7 @@ Owner: default "Por secciones"; "aos" on 2–5: names "Con foto" / "Sin foto", o
 
 ---
 
-## Feature: Nutrient breakdown (tables + pie charts) and recipe photos (APPROVED 2026-12-11: owner "aos on all"; s1 BUILT v52, not yet validated by the client; s2, s3 next)
+## Feature: Nutrient breakdown (tables + pie charts) and recipe photos (APPROVED 2026-12-11: owner "aos on all"; s1–s3 BUILT v52–v54, not yet validated by the client)
 
 **Owner (2026-12-11):** "for the nutritionist side, when making meals, plans and diets i want to communicate the macro and micronutrients, i'd like a table for each with piecharts to break it down, additionally, i'd like to add pictures to the dishes".
 
@@ -2053,7 +2053,7 @@ The rest (magnesio, zinc, vitamina D, B12 = USDA only; fósforo, selenio, poliin
 5. **Patients see none of this** (only the nutritionist). Showing photos or micronutrients to patients is a later decision for the client.
 6. **Order:** s1 photos first (quick win), then s2, then s3.
 
-### Acceptance (not checked yet)
+### Acceptance (checked on v54 in the test suite: dishphoto, microapi, nutbox; not yet validated by the client)
 1. A recipe with 2 ingredients that both have sodium shows sodium = the hand-calculated sum per serving; one ingredient without vitamin C makes vitamin C "incompleto · al menos X mg".
 2. The pie slices equal protein×4, carbs×4, fat×9 as % of their sum (checked to 0.1 %); the text next to each slice matches.
 3. A meal plan day and a diet day show totals equal to the sum of their recipe lines (server = screen).
@@ -2076,3 +2076,11 @@ The 10 shared micronutrients; pie charts for macros only; no % of daily value ye
 - Nutritionist: one optional photo per recipe (Agregar / Cambiar / Quitar foto in the builder; photos over 1.5 MB reduced on the device); thumbnail in the Recetas list and in the "Agregar receta" search of the diet and meal plan editors. Duplicating a recipe does not copy its photo. Patients: nothing changes.
 - Server: `dishes.photo` (protected, JPG/PNG/WebP, 5 MB, thumbs 120x120 and 400x400); a photo-only save keeps the numbers.
 - Tests: `dishphoto_check` 11 (fails on the old code): the owner loads the file, another nutritionist / a patient / a guest get 404, a non-image is refused. Full suite green; `audit_probe` 26/26, 0 findings. Not checked: a real phone camera upload.
+
+### Slice s2 — built (v53)
+- Server: recipes store `nutrition.micros` (the 10 shared micronutrients per serving) and `micros_incomplete`; `plan_lib` adds them per meal and per day for diets, templates and meal plans; snapshots made before s2 give `micros_stale` until "Actualizar". Patients never receive micronutrients (stripped in `onRecordEnrich`, even with the numbers switch on). One-time migration `1763510400` recalculated existing recipes (kcal and macros unchanged); live had 0 recipes then.
+- Tests: `microapi_check` 12 against hand-calculated numbers; the migration proven on a server that started with v52 data. Known: a patient can still guess plan_calc values about their own diet through a filter (board card `t_b9a23a2e`).
+
+### Slice s3 — built (v54)
+- Nutritionist: a "Nutrientes" box in the recipe builder (per serving, live), the Plan de comidas editor (day + "Por comida" table) and the diet editor (selected day): pie of macro calories (plain SVG, every slice also in text), macros table, micronutrients table ("incompleto · al menos X"); old diets say "actualiza las recetas para verlos". Patients: nothing changes.
+- Tests: `nutbox_check` 9 (fails on the old code): pie 22/50/27 % and micronutrients equal the hand calculation; screen = server in all three editors; the patient sees none of it; 320/390 px fit (fixed during build: Basecoat tables don't wrap, so long cells overflowed at 320 px). Full suite green; `audit_probe` 0 findings. Not checked: a real phone.
