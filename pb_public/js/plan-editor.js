@@ -1,6 +1,7 @@
 // plan-editor.js — dishes inside a diet's meals (spec "Feature: Diets using dishes, slice (c)"), used by the patient page.
 // Holds the plan being edited, one snapshot per dish (what the diet saved; the server keeps it until "Actualizar") and the dish list.
 import { h, icon, num } from './ui.js';
+import { photoUrl } from './api.js';
 import { normText } from './tags.js';
 import { KEYS, MAX_PER_SLOT, MIN_SERVINGS, MAX_SERVINGS, validServings, fmtServings, slotLines, dayTotals, fiberText } from './plan-math.js';
 
@@ -104,8 +105,9 @@ export function createPlanEditor({ dishes, closed, onChange }) {
       const paintResults = () => {
         const needle = normText(q.value), used = new Set(slotLines(plan, day, key).map((l) => l.dish));
         const found = dishes.filter((d) => !d.archived_at && !used.has(d.id) && (!needle || normText(d.name).includes(needle))).slice(0, 6);
+        const pic = (d) => { if (!d.photo) return null; const img = h('img', { class: 'plato-dish-result-thumb', alt: '', loading: 'lazy', width: 40, height: 40 }); photoUrl(d, '120x120').then((u) => { img.src = u; }).catch(() => img.remove()); return img; };
         results.replaceChildren(...(found.length ? found.map((d) => h('li', {}, h('button', { class: 'plato-dish-result', type: 'button', onclick: () => add(d) },
-          h('strong', { text: d.name }), h('span', { class: 'plato-muted plato-small', text: ` por 1 ${d.serving_unit}: ${num(d.nutrition?.kcal, 0)} kcal` }))))
+          pic(d), h('strong', { text: d.name }), h('span', { class: 'plato-muted plato-small', text: ` por 1 ${d.serving_unit}: ${num(d.nutrition?.kcal, 0)} kcal` }))))
           : [h('li', { class: 'plato-muted plato-small', text: needle ? 'Ninguna receta coincide.' : 'No hay más recetas para agregar.' })]));
       };
       q.addEventListener('input', paintResults);

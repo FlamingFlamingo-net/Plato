@@ -1,7 +1,8 @@
 // dishes.js — Catálogo → Recetas (spec "Feature: Recetas (dishes), slice (b)"): the nutritionist's own dishes, built from ingredients.
 // The server computes and stores the official numbers per serving (pb_hooks/dishes.pb.js); this page shows them live
 // while building with the same arithmetic (dish-math.js). Tabs Activas | Archivadas, search, tag chips, duplicate, delete.
-import { requireRole, list, create, update, remove, signOut, q } from './api.js';
+import { requireRole, list, create, update, remove, signOut, q, photoUrl } from './api.js';
+import { shrink } from './photo.js';
 import { listState, mountListBar, sortItems } from './list-tabs.js';
 import { h, icon, toast, busy, num, shortDate, offlineBanner } from './ui.js';
 import { listAll, loadTags, linksFor, mountTagChips, tagBadges, openTagDialog, normText } from './tags.js';
@@ -91,10 +92,10 @@ function card(d, links) {
   const act = (label, ic, fn, extra = {}) => h('button', { class: 'btn', 'data-variant': 'ghost', 'data-size': 'sm', type: 'button', ...extra, onclick: (ev) => fn(ev.currentTarget) }, ic ? icon(ic, 16) : null, label);
   return h('li', { class: 'card plato-dish', dataset: { id: d.id } },
     h('header', { class: 'plato-row plato-row--between' },
-      h('div', {},
+      h('div', { class: 'plato-dish-head' }, thumb(d, '120x120', 'plato-dish-thumb'), h('div', {},
         h('h2', { text: d.name }),
         h('p', { class: 'plato-dish-stats', text: `Por 1 ${d.serving_unit}: ${stats(d.nutrition || {})}` }),
-        h('p', { class: 'plato-tags-row' }, d.multi_serving ? h('span', { class: 'badge', 'data-variant': 'outline', text: 'Se sirve por piezas' }) : null, tagBadges(tagList, links))),
+        h('p', { class: 'plato-tags-row' }, d.multi_serving ? h('span', { class: 'badge', 'data-variant': 'outline', text: 'Se sirve por piezas' }) : null, tagBadges(tagList, links)))),
       h('div', { class: 'plato-row plato-dish-actions' },
         toggle,
         act('Etiquetas', 'plus', () => openTagDialog({ kind: 'dish', itemId: d.id, itemName: d.name, tags: tagList, myId: me.id, onClose: () => load() }), { 'data-action': 'tags', 'aria-label': `Etiquetas de ${d.name}` }),
@@ -112,6 +113,14 @@ function card(d, links) {
     d.values_updated_at ? h('p', { class: 'plato-dish-note', role: 'status', text: `Valores actualizados el ${shortDate(d.values_updated_at)}: cambiaron los datos de un ingrediente.` }) : null,
     flagged.length ? h('p', { class: 'plato-dish-warn', role: 'alert', text: flagged.some((x) => x.missing) ? 'Falta un ingrediente: la receta conserva sus últimos valores. Edítala para cambiarlo o quitarlo.' : `Revisa: ${flagged[0].problem}` }) : null,
     detail);
+}
+
+// a recipe photo (private file: photoUrl adds this user's file token); nothing when the recipe has none
+function thumb(d, size, cls) {
+  if (!d.photo) return null;
+  const img = h('img', { class: cls, alt: `Foto de ${d.name}`, loading: 'lazy', width: 120, height: 120 });
+  photoUrl(d, size).then((u) => { img.src = u; }).catch(() => { img.remove(); });
+  return img;
 }
 
 async function setArchived(d, on, button) {
@@ -139,6 +148,24 @@ function openBuilder(dish) {
   const unitIn = h('input', { class: 'input', id: 'dish-unit', maxlength: 30, required: true, value: dish?.serving_unit || '', list: 'dish-units', autocomplete: 'off', 'aria-describedby': 'dish-unit-help' });
   const multiIn = h('input', { type: 'checkbox', class: 'input', id: 'dish-multi', checked: !!dish?.multi_serving });
   const notesIn = h('textarea', { class: 'textarea', id: 'dish-notes', rows: 3, maxlength: 1000 }); notesIn.value = dish?.notes || '';
+  // photo (spec s1): picked now, uploaded after the recipe saves; big phone photos are reduced first
+  let newPhoto = null, dropPhoto = false;
+  const photoImg = h('img', { class: 'plato-dish-photo', id: 'dish-photo-preview', alt: '', hidden: true });
+  const photoIn = h('input', { type: 'file', id: 'dish-photo-input', class: 'plato-file-input', accept: 'image/jpeg,image/png,image/webp' });
+  const photoPick = h('label', { class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', for: 'dish-photo-input', id: 'dish-photo-pick' }, icon('image', 16), h('span', { text: dish?.photo ? 'Cambiar foto' : 'Agregar foto' }));
+  const photoDrop = h('button', { class: 'btn', 'data-variant': 'ghost', 'data-size': 'sm', type: 'button', id: 'dish-photo-remove', hidden: !dish?.photo,
+    onclick: () => { newPhoto = null; dropPhoto = true; photoIn.value = ''; photoImg.hidden = true; photoImg.removeAttribute('src'); photoDrop.hidden = true; photoPick.lastChild.textContent = 'Agregar foto'; } }, icon('trash', 16), 'Quitar foto');
+  if (dish?.photo) photoUrl(dish, '400x400').then((u) => { photoImg.src = u; photoImg.alt = `Foto de ${dish.name}`; photoImg.hidden = false; }).catch(() => {});
+  photoIn.addEventListener('change', async () => {
+    const f = photoIn.files[0];
+    if (!f) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { say('La foto debe ser JPG, PNG o WebP.'); photoIn.value = ''; return; }
+    say('');
+    try { newPhoto = f.size > 1.5e6 ? await shrink(f) : f; } catch { newPhoto = f; }
+    dropPhoto = false;
+    photoImg.src = URL.createObjectURL(newPhoto); photoImg.alt = 'Foto nueva de la receta'; photoImg.hidden = false;
+    photoDrop.hidden = false; photoPick.lastChild.textContent = 'Cambiar foto';
+  });
   const error = h('p', { class: 'plato-form-error', role: 'alert', hidden: true });
   const totals = h('div', { class: 'plato-dish-totals', 'aria-live': 'polite', id: 'dish-totals' });
   const linesEl = h('ul', { class: 'plato-dish-edit-lines', id: 'dish-lines', 'aria-label': 'Ingredientes de la receta' });
@@ -224,7 +251,12 @@ function openBuilder(dish) {
     if (!c.ok) { say('Corrige los ingredientes marcados en rojo.'); return; }
     const body = { name, serving_unit: unit, multi_serving: multiIn.checked, notes: notesIn.value.trim(), items: lines.map((l) => ({ ingredient: l.ingredient, amount: Number(l.amount), unit: l.unit })) };
     try {
-      await busy(save, () => editing ? update('dishes', dish.id, body) : create('dishes', { ...body, nutritionist: me.id }));
+      await busy(save, async () => {
+        const r = editing ? await update('dishes', dish.id, body) : await create('dishes', { ...body, nutritionist: me.id });
+        if (newPhoto) { const fd = new FormData(); fd.append('photo', newPhoto, newPhoto.name || 'receta.jpg'); await update('dishes', r.id, fd); }
+        else if (dropPhoto && dish?.photo) await update('dishes', r.id, { photo: null });
+        return r;
+      });
     } catch (err) {
       say(err.data?.name?.code === 'validation_not_unique' || /unique/i.test(err.message) ? 'Ya tienes una receta con ese nombre.' : err.message);
       return;
@@ -238,6 +270,8 @@ function openBuilder(dish) {
       h('p', { class: 'plato-muted plato-small', id: 'dish-unit-help', style: 'margin:0', text: 'Los ingredientes que pongas abajo son para UNA de estas.' })),
     h('label', { class: 'plato-row plato-dish-switch', for: 'dish-multi', style: 'gap:0.5rem;align-items:flex-start' }, multiIn, h('span', { class: 'plato-stack-sm' }, h('strong', { text: 'Se sirve por piezas' }), h('span', { class: 'plato-muted plato-small', text: 'Una dieta podrá decir × 3.' }))),
     h('div', { class: 'field' }, h('label', { for: 'dish-notes' }, 'Notas ', h('span', { class: 'plato-muted', text: '(opcional, cómo se prepara)' })), notesIn),
+    h('div', { class: 'field plato-dish-photo-field' }, h('span', { class: 'plato-label-like' }, 'Foto ', h('span', { class: 'plato-muted', text: '(opcional, solo tú la ves)' })),
+      photoImg, h('div', { class: 'plato-row' }, photoIn, photoPick, photoDrop)),
     h('fieldset', { class: 'plato-dish-ingredients' }, h('legend', { text: 'Ingredientes' }),
       srcBox, h('div', { class: 'field' }, ingQ, results), linesEl),
     totals, error),
