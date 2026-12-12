@@ -1,6 +1,6 @@
 // plan-math.js — the totals of a diet's dishes, the same arithmetic as pb_hooks/plan_lib.js (the server stores the official numbers;
 // the editor shows them live and a test proves they agree). Spec "Feature: Diets using dishes, slice (c)".
-import { KEYS } from './dish-math.js';
+import { KEYS, MICROS } from './dish-math.js';
 import { num } from './ui.js';
 export { KEYS };
 
@@ -29,9 +29,19 @@ export function dayTotals(plan, meals, d, shown, snap) {
     const s = Object.fromEntries(KEYS.map((x) => [x, 0]));
     for (const l of lines) for (const x of KEYS) s[x] += l.servings * (Number(snap[l.dish]?.per_serving?.[x]) || 0);
     for (const x of KEYS) total[x] += s[x];
+    // micronutrients (same rule as the server): incomplete if any line is; stale if a line's snapshot predates them
+    s.micros = Object.fromEntries(MICROS.map((x) => [x, 0])); const inc = new Set();
+    for (const l of lines) { const per = snap[l.dish]?.per_serving; if (!per?.micros) { s.micros_stale = true; continue; }
+      for (const x of MICROS) s.micros[x] += l.servings * (Number(per.micros[x]) || 0); for (const x of per.micros_incomplete || []) inc.add(x); }
+    s.micros_incomplete = MICROS.filter((x) => inc.has(x));
+    total.micros ||= Object.fromEntries(MICROS.map((x) => [x, 0])); total.micros_incomplete ||= [];
+    for (const x of MICROS) total.micros[x] += s.micros[x];
+    for (const x of s.micros_incomplete) if (!total.micros_incomplete.includes(x)) total.micros_incomplete.push(x);
+    if (s.micros_stale) total.micros_stale = true;
     if (lines.some((l) => snap[l.dish]?.per_serving?.fiber_incomplete)) { s.fiber_incomplete = true; total.fiber_incomplete = true; }
     s.free_text = !!t; if (t) free = true;
     slots[k] = s;
   }
+  if (total.micros_incomplete) total.micros_incomplete.sort((a, b) => MICROS.indexOf(a) - MICROS.indexOf(b));
   return any ? { slots, total, free_text: free } : null;
 }

@@ -119,7 +119,7 @@ async function openEditor() {
   function renderMeals() {
     const shown = slotsFor(snacks).map(([k]) => k);
     const totalsWrap = h('div', { id: 'plan-totals-wrap' });
-    const paintTotals = () => { const el = ed.totalsEl(DAY, meals, shown); totalsWrap.replaceChildren(...(el ? [el] : [])); };
+    const paintTotals = () => { const el = ed.totalsEl(DAY, meals, shown, { perMeal: true }); totalsWrap.replaceChildren(...(el ? [el] : [])); };
     ed.onChange = () => { setDirty(true); paintTotals(); };
     fields.replaceChildren(...slotsFor(snacks).map(([key, label]) => {
       const fid = `mp-meal-${key}`;

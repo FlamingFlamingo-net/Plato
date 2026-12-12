@@ -938,3 +938,25 @@ details.plato-group > .plato-group-list { padding: 0 1rem 0.75rem; }
 .plato-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .plato-file-input:focus-visible + label { outline: 2px solid var(--ring); outline-offset: 2px; }
 .plato-dish-result-thumb { width: 2.5rem; height: 2.5rem; object-fit: cover; border-radius: calc(var(--radius) - 2px); flex: none; vertical-align: middle; margin-right: 0.5rem; }
+/* "Nutrientes" box (spec "Feature: Nutrient breakdown", s3): pie of macro calories + tables. Colours are labelled in text too. */
+:root { --macro-p: var(--primary); --macro-c: oklch(0.78 0.14 75); --macro-f: oklch(0.62 0.15 35); }
+.plato-nut { display: grid; gap: 0.6rem; margin-top: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--border); min-width: 0; }
+.plato-nut-title { margin: 0; font-size: 0.95rem; font-family: var(--font-heading); }
+.plato-nut-chart { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; }
+.plato-pie { width: 6.5rem; height: 6.5rem; flex: none; }
+.plato-pie circle { stroke: var(--muted); }
+.plato-pie .plato-pie-p, .plato-nut-dot.plato-pie-p { stroke: var(--macro-p); background: var(--macro-p); }
+.plato-pie .plato-pie-c, .plato-nut-dot.plato-pie-c { stroke: var(--macro-c); background: var(--macro-c); }
+.plato-pie .plato-pie-f, .plato-nut-dot.plato-pie-f { stroke: var(--macro-f); background: var(--macro-f); }
+.plato-nut-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; font-size: 0.9rem; min-width: 0; }
+.plato-nut-dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; margin-right: 0.35rem; vertical-align: -0.05rem; }
+.plato-nut-tables { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); align-items: start; min-width: 0; }
+.plato-nut-table th, .plato-nut-table td { white-space: normal; overflow-wrap: anywhere; }   /* Basecoat tables are nowrap */
+.plato-plan-totals, .plato-dish-totals { min-width: 0; }
+.plato-nut-table { width: 100%; font-size: 0.85rem; background: var(--card, var(--background)); }
+.plato-nut-table caption { text-align: left; font-weight: 600; padding-bottom: 0.25rem; caption-side: top; }
+.plato-nut-table th, .plato-nut-table td { padding: 0.3rem 0.45rem; text-align: left; }
+.plato-nut-table td { font-variant-numeric: tabular-nums; }
+.plato-nut-table td.is-incomplete { color: var(--muted-foreground); font-style: italic; }
+.plato-nut-stale { margin: 0; padding: 0.5rem 0.65rem; border-radius: var(--radius); background: oklch(0.96 0.05 85); color: oklch(0.42 0.1 60); font-size: 0.85rem; }
+.plato-nut-meals { margin-top: 0.25rem; }

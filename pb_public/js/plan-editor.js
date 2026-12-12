@@ -1,7 +1,8 @@
 // plan-editor.js — dishes inside a diet's meals (spec "Feature: Diets using dishes, slice (c)"), used by the patient page.
 // Holds the plan being edited, one snapshot per dish (what the diet saved; the server keeps it until "Actualizar") and the dish list.
 import { h, icon, num } from './ui.js';
-import { photoUrl } from './api.js';
+import { photoUrl, SLOT_LABEL } from './api.js';
+import { nutrientBox, perMealTable } from './nutrients.js';
 import { normText } from './tags.js';
 import { KEYS, MAX_PER_SLOT, MIN_SERVINGS, MAX_SERVINGS, validServings, fmtServings, slotLines, dayTotals, fiberText } from './plan-math.js';
 
@@ -10,7 +11,8 @@ export function createPlanEditor({ dishes, closed, onChange }) {
   let plan = {}, snap = {};
   const refresh = new Set();
   const stats = (n) => `${num(n.kcal, 0)} kcal · P ${num(n.protein_g)} g · G ${num(n.fat_g)} g · C ${num(n.carbs_g)} g · ${fiberText(n)}`;
-  const perServing = (d) => { const p = Object.fromEntries(KEYS.map((k) => [k, Number(d.nutrition?.[k]) || 0])); if (d.nutrition?.fiber_incomplete) p.fiber_incomplete = true; return p; };
+  const perServing = (d) => { const p = Object.fromEntries(KEYS.map((k) => [k, Number(d.nutrition?.[k]) || 0])); if (d.nutrition?.fiber_incomplete) p.fiber_incomplete = true;
+    if (d.nutrition?.micros) { p.micros = { ...d.nutrition.micros }; p.micros_incomplete = [...(d.nutrition.micros_incomplete || [])]; } return p; };
   const snapOf = (d) => ({ name: d.name, serving_unit: d.serving_unit, per_serving: perServing(d) });
   const changed = (id) => {   // the dish today differs from what this diet saved
     const d = byId.get(id), s = snap[id];
@@ -139,12 +141,15 @@ export function createPlanEditor({ dishes, closed, onChange }) {
   const repaintAll = () => { for (const b of document.querySelectorAll('.plato-plan-slot')) b.repaint?.(); };
 
   // ---- the day's totals (live; the server stores the official ones on save)
-  function totalsEl(day, meals, snacksShown) {
+  function totalsEl(day, meals, snacksShown, { perMeal = false } = {}) {
     const t = dayTotals(plan, meals, day, snacksShown, snap);
     if (!t) return null;
-    return h('div', { class: 'plato-plan-totals', id: 'plan-totals', 'aria-live': 'polite' },
-      h('strong', { text: 'Total del día' }), h('span', { text: stats(t.total) }),
-      t.free_text ? h('span', { class: 'plato-muted plato-small', text: 'Sin contar el texto libre de las comidas.' }) : null);
+    const labels = Object.fromEntries(snacksShown.map((k) => [k, SLOT_LABEL[k]]));
+    return h('div', { class: 'plato-plan-totals', 'aria-live': 'polite' },
+      h('div', { id: 'plan-totals' }, h('strong', { text: 'Total del día' }), ' ', h('span', { text: stats(t.total) }),
+        t.free_text ? h('span', { class: 'plato-muted plato-small', style: 'display:block', text: 'Sin contar el texto libre de las comidas.' }) : null),
+      nutrientBox(t.total, { title: 'Nutrientes del día', id: 'plan-nutrients' }),
+      perMeal ? perMealTable(t.slots, labels) : null);
   }
 
   return { load, adopt, applyDay, isGone: (id) => !byId.has(id), clean, hasBad, hasGone, stale, copyDay, refreshIds, slotEl, totalsEl, repaintAll, refreshList: () => [...refresh], get plan() { return plan; }, get snap() { return snap; }, used: usedIds };

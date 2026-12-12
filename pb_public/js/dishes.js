@@ -7,6 +7,7 @@ import { listState, mountListBar, sortItems } from './list-tabs.js';
 import { h, icon, toast, busy, num, shortDate, offlineBanner } from './ui.js';
 import { listAll, loadTags, linksFor, mountTagChips, tagBadges, openTagDialog, normText } from './tags.js';
 import { compute, unitsOf, MAX_LINES } from './dish-math.js';
+import { nutrientBox } from './nutrients.js';
 import { fiberText } from './plan-math.js';
 import { sourceOf, sourceBadge, equivalentText } from './sources.js';
 
@@ -194,7 +195,8 @@ function openBuilder(dish) {
     const c = compute(lines, byId);
     const un = unitIn.value.trim() || 'porción';
     if (!c.ok) { totals.replaceChildren(h('strong', { text: `Por 1 ${un}` }), h('span', { class: 'plato-muted', text: lines.length ? 'Completa o corrige los ingredientes para ver los valores.' : 'Agrega ingredientes para ver los valores.' })); return c; }
-    totals.replaceChildren(h('strong', { text: `Por 1 ${un}` }), h('span', { id: 'dish-totals-text', text: stats(c.nutrition) }));
+    totals.replaceChildren(h('strong', { text: `Por 1 ${un}` }), h('span', { id: 'dish-totals-text', text: stats(c.nutrition) }),
+      nutrientBox(c.nutrition, { title: `Nutrientes por ${un}`, id: 'dish-nutrients' }));
     return c;
   }
   function renderLines() {
