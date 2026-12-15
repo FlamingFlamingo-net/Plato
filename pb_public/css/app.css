@@ -966,3 +966,17 @@ details.plato-group > .plato-group-list { padding: 0 1rem 0.75rem; }
 .plato-ing-name::after { content: "Desglose"; margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.7rem; font-weight: 500; color: var(--muted-foreground); vertical-align: 0.1rem; }
 .plato-ing-name[aria-expanded="true"]::after { content: "Ocultar"; }
 .plato-ing-detail td { min-width: 0; }
+/* "Escribir la receta": the text box and its review rows (one card per row; a row of columns on wide screens) */
+.plato-tx { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius, 0.6rem); min-width: 0; }
+.plato-tx-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; min-width: 0; }
+.plato-tx-row { display: grid; gap: 0.4rem; padding: 0.6rem; border: 1px solid var(--border); border-radius: var(--radius, 0.6rem); min-width: 0; }
+.plato-tx-row.is-bad { border-color: color-mix(in oklab, var(--destructive) 55%, var(--border)); }
+.plato-tx-row > * { min-width: 0; }
+.plato-tx-row select { width: 100%; min-width: 0; }
+.plato-tx-said { font-weight: 600; overflow-wrap: anywhere; }
+.plato-tx-qty { display: grid; grid-template-columns: minmax(4.5rem, 7rem) minmax(0, 1fr); gap: 0.4rem; }
+.plato-tx-status { justify-self: start; white-space: normal; }
+.plato-tx-status.is-ok { background: color-mix(in oklab, var(--primary) 15%, transparent); color: var(--foreground); }
+.plato-tx-status:not(.is-ok) { color: var(--destructive); border-color: currentColor; }
+.plato-tx-row .plato-row { flex-wrap: wrap; gap: 0.25rem; }
+@media (max-width: 30rem) { .plato-tx { border: 0; padding: 0.25rem 0 0; } .plato-tx-row { padding: 0.5rem; } }

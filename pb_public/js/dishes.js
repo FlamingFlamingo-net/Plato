@@ -8,6 +8,7 @@ import { h, icon, toast, busy, num, shortDate, offlineBanner } from './ui.js';
 import { listAll, loadTags, linksFor, mountTagChips, tagBadges, openTagDialog, normText } from './tags.js';
 import { compute, unitsOf, MAX_LINES } from './dish-math.js';
 import { nutrientBox } from './nutrients.js';
+import { readText, rowStatus, foodUnits, MAX_TEXT } from './text-recipe.js';
 import { backFromReferrer } from './back.js';
 import { fiberText } from './plan-math.js';
 import { sourceOf, sourceBadge, equivalentText } from './sources.js';
@@ -194,6 +195,78 @@ function openBuilder(dish) {
   });
   const say = (m) => { error.textContent = m || ''; error.hidden = !m; };
 
+  // ---- "Escribir la receta" (spec Feature: "Escribir la receta"): text → review rows → builder lines ----
+  const STATUS = { ok: 'Listo', revisar: 'Revisa: hay parecidos', unidad: 'Elige la unidad', cantidad: 'Falta la cantidad', ninguna: 'Sin coincidencia' };
+  const txIn = h('textarea', { class: 'textarea', id: 'dish-text-in', rows: 4, maxlength: MAX_TEXT, 'aria-describedby': 'dish-text-help',
+    placeholder: '2 tortillas de maíz, 80 g de pechuga de pollo asada, 1/2 taza de frijoles cocidos, 1 cucharadita de aceite' });
+  const txRows = h('ul', { class: 'plato-tx-rows', id: 'dish-text-rows', 'aria-label': 'Revisión de ingredientes' });
+  const txSay = h('p', { class: 'plato-muted plato-small', id: 'dish-text-state', role: 'status' });
+  const txAdd = h('button', { class: 'btn', type: 'button', id: 'dish-text-add', disabled: true }, 'Agregar a la receta');
+  let rows = [];
+  const txPanel = h('div', { class: 'plato-tx', id: 'dish-text', hidden: true },
+    h('label', { for: 'dish-text-in', text: 'Escribe los ingredientes' }),
+    h('p', { class: 'plato-muted plato-small', id: 'dish-text-help', style: 'margin:0', text: 'Uno por renglón o separados por comas: cantidad, unidad y alimento (g, kg, ml, pieza, taza, cucharada, cucharadita, equivalente…).' }),
+    txIn,
+    h('div', { class: 'plato-row' },
+      h('button', { class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', type: 'button', id: 'dish-text-read', onclick: readNow }, 'Leer'),
+      h('button', { class: 'btn', 'data-variant': 'ghost', 'data-size': 'sm', type: 'button', onclick: () => closeText() }, 'Cerrar')),
+    txRows, txSay, h('div', { class: 'plato-row' }, txAdd));
+  const txOpen = h('button', { class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', type: 'button', id: 'dish-text-open', 'aria-expanded': 'false', 'aria-controls': 'dish-text',
+    onclick: () => { if (txPanel.hidden) { txPanel.hidden = false; txOpen.setAttribute('aria-expanded', 'true'); txIn.focus(); } else closeText(); } }, icon('book', 16), 'Escribir la receta');
+  function closeText() { txPanel.hidden = true; txOpen.setAttribute('aria-expanded', 'false'); txOpen.focus(); }
+  function readNow() {
+    if (!txIn.value.trim()) { txSay.textContent = 'Escribe al menos un ingrediente.'; txIn.focus(); return; }
+    const r = readText(txIn.value, ingredients);
+    rows = r.rows.map((x) => ({ ...x, confirmed: !!x.clear }));
+    paintRows(r.cut ? 'Solo se leyeron los primeros 40 ingredientes.' : '');
+    txRows.querySelector('select, input, button')?.focus();
+  }
+  const foodLabel = (f) => `${f.name}${f.state && f.state !== 'otro' ? ` · ${f.state}` : ''} · ${(sourceOf(f) || '').toUpperCase()}`;
+  function restatus(r) {
+    if (!r.food) { r.status = 'ninguna'; return; }
+    const s = rowStatus(r.p, r.food, { confirmed: r.confirmed, unit: r.unit === undefined ? undefined : r.unit });
+    r.status = s.status; if (s.unit) r.unit = s.unit;
+  }
+  function paintRows(note = '') {
+    txRows.replaceChildren(...rows.map((r, i) => {
+      const id = `tx-${i}`;
+      const kill = h('button', { class: 'btn', 'data-variant': 'ghost', 'data-size': 'sm', type: 'button', 'aria-label': `Quitar «${r.p.raw}»`, 'data-action': 'tx-remove',
+        onclick: () => { rows.splice(i, 1); paintRows(); } }, icon('trash', 14), 'Quitar');
+      const byHand = h('button', { class: 'btn', 'data-variant': 'ghost', 'data-size': 'sm', type: 'button', 'data-action': 'tx-manual',
+        onclick: () => { rows.splice(i, 1); paintRows(); ingQ.value = r.p.name || r.p.raw; renderResults(); ingQ.focus(); } }, 'Buscar a mano');
+      const badge = h('span', { class: `badge plato-tx-status is-${r.status}`, 'data-variant': r.status === 'ok' ? undefined : 'outline', 'data-status': r.status, text: STATUS[r.status] });
+      const said = h('span', { class: 'plato-tx-said', text: r.p.raw });
+      if (!r.food) return h('li', { class: 'plato-tx-row is-bad', dataset: { row: String(i) } }, said, badge, h('div', { class: 'plato-row' }, byHand, kill));
+      const choices = [r.food, ...r.alternatives.filter((a) => a.id !== r.food.id)];
+      const food = h('select', { class: 'select', id: `${id}-food`, 'aria-label': `Alimento para «${r.p.raw}»` },
+        ...choices.map((f) => h('option', { value: f.id, selected: f.id === r.food.id }, foodLabel(f))));
+      food.addEventListener('change', () => { r.food = choices.find((f) => f.id === food.value); r.unit = undefined; r.confirmed = true; restatus(r); paintRows(); document.getElementById(`${id}-food`)?.focus(); });
+      const amount = h('input', { class: 'input', type: 'number', min: '0', step: 'any', inputmode: 'decimal', id: `${id}-amount`, value: r.p.amount ?? '', 'aria-label': `Cantidad para «${r.p.raw}»` });
+      amount.addEventListener('change', () => { const v = Number(amount.value); r.p = { ...r.p, amount: v > 0 ? v : null, problem: v > 0 ? null : 'cantidad' }; restatus(r); paintRows(); document.getElementById(`${id}-amount`)?.focus(); });
+      const units = foodUnits(r.food);
+      const unit = h('select', { class: 'select', id: `${id}-unit`, 'aria-label': `Unidad para «${r.p.raw}»` },
+        ...(r.unit && units.includes(r.unit) ? [] : [h('option', { value: '', selected: true }, 'Elige…')]),
+        ...units.map((u) => h('option', { value: u, selected: u === r.unit }, u)));
+      unit.addEventListener('change', () => { r.unit = unit.value || null; restatus(r); paintRows(); document.getElementById(`${id}-unit`)?.focus(); });
+      const ok = r.status === 'revisar' ? h('button', { class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', type: 'button', 'data-action': 'tx-confirm',
+        onclick: () => { r.confirmed = true; restatus(r); paintRows(); } }, icon('check', 14), 'Es correcto') : null;
+      return h('li', { class: `plato-tx-row${r.status === 'ok' ? '' : ' is-bad'}`, dataset: { row: String(i) } },
+        said, badge, food, h('div', { class: 'plato-tx-qty' }, amount, unit), h('div', { class: 'plato-row' }, ok, byHand, kill));
+    }));
+    const bad = rows.filter((r) => r.status !== 'ok').length;
+    txAdd.disabled = !rows.length || bad > 0;
+    txAdd.textContent = rows.length ? `Agregar a la receta (${rows.length})` : 'Agregar a la receta';
+    txSay.textContent = [note, !rows.length ? '' : bad ? `Faltan ${bad} ${bad === 1 ? 'renglón' : 'renglones'}: corrígelos o quítalos.` : 'Todo listo.'].filter(Boolean).join(' ');
+  }
+  txAdd.addEventListener('click', () => {
+    if (rows.some((r) => r.status !== 'ok')) return;
+    if (lines.length + rows.length > MAX_LINES) { txSay.textContent = `Máximo ${MAX_LINES} ingredientes por receta: quita ${lines.length + rows.length - MAX_LINES}.`; return; }
+    for (const r of rows) lines.push({ ingredient: r.food.id, amount: r.p.amount, unit: r.unit });
+    const n = rows.length;
+    rows = []; txIn.value = ''; paintRows(); renderLines(); closeText();
+    toast(`${n} ${n === 1 ? 'ingrediente agregado' : 'ingredientes agregados'}.`);
+  });
+
   function renderTotals() {
     const c = compute(lines, byId);
     const un = unitIn.value.trim() || 'porción';
@@ -278,7 +351,7 @@ function openBuilder(dish) {
     h('div', { class: 'field plato-dish-photo-field' }, h('span', { class: 'plato-label-like' }, 'Foto ', h('span', { class: 'plato-muted', text: '(opcional, solo tú la ves)' })),
       photoImg, h('div', { class: 'plato-row' }, photoIn, photoPick, photoDrop)),
     h('fieldset', { class: 'plato-dish-ingredients' }, h('legend', { text: 'Ingredientes' }),
-      srcBox, h('div', { class: 'field' }, ingQ, results), linesEl),
+      h('div', { class: 'plato-row' }, txOpen), txPanel, srcBox, h('div', { class: 'field' }, ingQ, results), linesEl),
     totals, error),
   h('footer', { class: 'plato-actions' }, h('button', { class: 'btn', 'data-variant': 'outline', type: 'button', onclick: () => dlg.close() }, 'Cancelar'), save));
   dlg = h('dialog', { class: 'dialog plato-dish-dialog', id: 'dish-dialog', 'aria-labelledby': 'dish-title' },
