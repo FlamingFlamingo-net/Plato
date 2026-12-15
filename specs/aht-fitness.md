@@ -2126,3 +2126,82 @@ The 10 shared micronutrients; pie charts for macros only; no % of daily value ye
 - Ingredientes: the name (labelled "Desglose" by CSS) opens the box per 100 g ("sin dato" for values the source lacks). Recetas: "Ver ingredientes" → "Desglose" (lines + box per serving). Dietas: "Ver semana" → "Desglose" (week + day chips, one day's box; text-only days "sin números"). Planes de comidas: new "Desglose" (meals + box + "Por comida").
 - Back links (`js/back.js`): Plantillas, Recetas, Ingredientes and Planes de comidas go back to the app page the user came from, labelled with its name; opened directly → Catálogo. The plan editor's back link → Planes de comidas.
 - Tests: `desglose_check` 10 (3/9 on the old screens), `backlink_check` 7; `plan_check` E6 now also finds the "Desglose" button. Full suite green; `audit_probe` 0 findings. Not checked: a real phone.
+
+
+---
+
+## Feature: "Escribir la receta" — describe a dish in plain text (APPROVED 2026-12-12: owner "aos on all"; BUILT v57, not yet validated by the client)
+
+**Owner (2026-12-12):** the nutritionist describes a meal in natural language; the app finds the ingredients in our data and gives the nutrient breakdown. Options weighed: (A) one box per ingredient + search, (B) an AI agent does everything, (C) one text box read by the app + a review table. **Decisions (owner "aos on all"):**
+1. **C now, no AI.** B stays parked as the existing AI import (b2), which will end in the same review table.
+2. **Where:** the recipe builder. The result is a normal recipe; diets and meal plans use it as today.
+3. **Units:** g, kg, ml, l, pieza, taza, cucharada, cucharadita, equivalente, plus each food's own portions (rebanada, lata, …). Anything else is marked for review.
+4. **Remembering corrections:** later (board card `t_83d7010d`).
+5. **"equivalente" is a unit** (also "equivalentes", "eq"): every SMAE food has it (review, owner "aos").
+6. **Matching is measured before the owner sees it:** about 30 typical Mexican phrases against the real SMAE list, locally, never committed; the hit rate goes in the build report (review, owner "aos").
+
+### What it is
+A box in the recipe builder. The nutritionist types the dish as she would say it. The app reads each line, proposes a food from our ingredient data for each, and shows a review table. She confirms or changes each row. "Agregar a la receta" fills the builder's ingredient lines. The "Nutrientes" box then shows the breakdown, as today.
+
+### Demo loop
+1. Catálogo → Recetas → "Nueva receta" → **"Escribir la receta"**.
+2. She types: `2 tortillas de maíz, 80 g de pechuga de pollo asada, 1/2 taza de frijoles cocidos, 1 cucharadita de aceite, sal al gusto`.
+3. She taps **"Leer"**. The review table shows 5 rows:
+
+| Escribiste | Alimento | Cantidad | Estado |
+|---|---|---|---|
+| 2 tortillas de maíz | Tortilla de maíz · SMAE | 2 pieza (… g) | ✓ |
+| 80 g de pechuga de pollo asada | Pechuga de pollo asada · SMAE | 80 g | ✓ |
+| 1/2 taza de frijoles cocidos | Frijol cocido · SMAE | 0.5 taza (… g) | ✓ |
+| 1 cucharadita de aceite | Aceite vegetal · SMAE | 1 cucharadita (… g) | revisar: 3 parecidos |
+| sal al gusto | — | sin cantidad | falta cantidad |
+
+4. She picks the oil from the list of alternatives and removes the salt row.
+5. **"Agregar a la receta (4)"** → 4 ingredient lines in the builder; "Nutrientes por plato" updates.
+6. She saves the recipe as today. The server computes and stores the numbers.
+
+### Rules
+- **Reading the text.** One ingredient per line, or separated by commas or " y ". Each piece gives an **amount**, a **unit** and a **name**. The words "de", "del", "la", "el" are skipped.
+  - Amounts: `2`, `1.5`, `1,5`, `1/2`, `½`, `1 1/2`, and the words un/una/uno, medio/media, dos … diez.
+  - No amount but a unit word ("taza de arroz") → amount 1.
+  - No amount and no unit ("cilantro"), or "al gusto" / "pizca" / "un poco" → **"falta cantidad"**.
+- **Units.** g, gr, gramos, kg (× 1,000 g), ml, l (× 1,000 ml), and the food's own portions (pieza, taza, cucharada, cucharadita, rebanada, lata, …; singular or plural). A unit the chosen food doesn't have → **"revisar unidad"**, with the food's units in a list. ml only works when the food has a density (as today).
+  - A word for a whole thing with no unit ("2 tortillas", "1 manzana") means **pieza** when the food has one.
+- **Finding the food.** Search all of our ingredients (SMAE and USDA), ignoring accents, upper/lower case, plurals and word order. The best match is the food whose name holds the most of the typed words; ties go to the shorter name. The words crudo/cocido/asado/frito in the text prefer that state.
+  - **✓** when one food clearly wins. **"revisar: N parecidos"** when others are close. **"sin coincidencia"** when no food holds the main word.
+  - Every row has a list of up to 5 alternatives and **"Buscar a mano"** (the builder's existing search).
+- **Nothing is invented.** The app never makes up a food or a number. All numbers come from the stored ingredients, and the server recomputes on save.
+- **"Agregar a la receta"** works only when every row is ✓ or removed. It says what is missing ("Faltan 2 renglones"). It **adds** lines after any lines already there; it never replaces them. The builder's limit (40 lines) still applies.
+- **Limits.** The text box takes up to 2,000 characters and 40 pieces.
+- **Nutritionist only.** It runs on her device on the ingredient list the builder already loads. No new collection, no server change, nothing sent elsewhere.
+
+### Screens
+- **Recetas → recipe builder (dialog):** a new "Escribir la receta" button next to the ingredient search opens the text box and the review table inside the same dialog. Static. On phones, the table becomes one card per row.
+
+### Acceptance (checked on v57 in the test suite: textparse_check 18, textrecipe_check 12; not yet validated by the client)
+1. The demo text gives 5 rows with the right foods, amounts and units; the salt row says "falta cantidad".
+2. "1/2 taza", "½ taza", "media taza" all give 0.5 taza; "1 kg" gives 1,000 g.
+3. "Agregar" stays off while a row is red; after fixing or removing it, the lines appear in the builder, and the saved recipe's numbers equal the server's.
+4. A unit the food doesn't have says "revisar unidad"; a made-up word says "sin coincidencia" and "Buscar a mano" works.
+5. Existing lines stay; new ones go after them.
+6. 320 / 390 px: the review fits (one card per row); the full suite and probe stay green.
+
+### Later
+- Remember her corrections ("tortilla" → her chosen food) — board card.
+- "Crear receta desde texto" inside the diet editor and the meal plan editor.
+- The AI import (b2): its result goes through the same review table.
+- Spanish names for USDA foods (today "frijol" finds only SMAE foods).
+
+### Not now
+- Any AI or outside service. Voice input. Photos of a meal.
+
+### Build notes
+- `pb_public/js/text-recipe.js`: `parseText(text)` → pieces {amount, unit, name, raw, problem}; `matchFood(piece, ingredients)` → {best, alternatives, status}; pure functions, unit-tested in Node with invented rows (no SMAE data in the repo).
+- `pb_public/js/dishes.js`: the button, the panel, the review table; "Agregar" uses the builder's existing add-line path.
+- Tests: `tools/textrecipe_unit.mjs` (parser and matcher), `tools/textrecipe_check.mjs` (screen, fails on the old code). SW version bump.
+
+### Built (v57)
+- `js/text-recipe.js` (reader + matcher, pure functions) and the panel in the recipe builder. One card per row on every width; statuses: Listo / Revisa: hay parecidos ("Es correcto") / Elige la unidad / Falta la cantidad / Sin coincidencia; every card has "Buscar a mano" and "Quitar".
+- Matching rules added during build (changed during build): a typed word matches a food word that is the same, that starts with it, or that has one letter more or less (5+ letters); never a shorter food word ("aguacate" ≠ "Agua") and never one changed letter ("crema" ≠ "Crepa"). Spelling pairs: yogurt/yoghur, cacahuate/cacachuate. Words the nutritionist did not type cost points; "entero", "fresco", "promedio", "natural" cost nothing; a state she did not type costs a little, so raw vs cooked stays her choice.
+- **Measured on the real SMAE list** (30 typical phrases, locally, data and script outside the repo): right food first in 28/30; 18 "Listo", 6 "Revisa" (huevo, aguacate, salmón, crema, papaya, avena), 3 "Elige la unidad" (the food has no such portion), 1 "Falta la cantidad" (sal al gusto). Wrong: "salsa verde" → "Salsa de pimienta verde" marked Listo (SMAE has no plain salsa verde); questionable: "1/4 de cebolla" → "Cebolla cocida". The nutritionist sees every row before adding.
+- Tests: `textparse_check` 18 (invented foods), `textrecipe_check` 12 (1/5 on the old screen). Full suite green. Not checked: a real phone.
