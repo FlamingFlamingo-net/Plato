@@ -980,3 +980,5 @@ details.plato-group > .plato-group-list { padding: 0 1rem 0.75rem; }
 .plato-tx-status:not(.is-ok) { color: var(--destructive); border-color: currentColor; }
 .plato-tx-row .plato-row { flex-wrap: wrap; gap: 0.25rem; }
 @media (max-width: 30rem) { .plato-tx { border: 0; padding: 0.25rem 0 0; } .plato-tx-row { padding: 0.5rem; } }
+/* a recipe with no photo: a plate icon in the photo's place (same size), so cards line up */
+.plato-dish-nophoto { display: inline-grid; place-items: center; background: color-mix(in oklab, var(--muted) 70%, transparent); color: var(--muted-foreground); }

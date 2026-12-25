@@ -107,7 +107,8 @@ export function createPlanEditor({ dishes, closed, onChange }) {
       const paintResults = () => {
         const needle = normText(q.value), used = new Set(slotLines(plan, day, key).map((l) => l.dish));
         const found = dishes.filter((d) => !d.archived_at && !used.has(d.id) && (!needle || normText(d.name).includes(needle))).slice(0, 6);
-        const pic = (d) => { if (!d.photo) return null; const img = h('img', { class: 'plato-dish-result-thumb', alt: '', loading: 'lazy', width: 40, height: 40 }); photoUrl(d, '120x120').then((u) => { img.src = u; }).catch(() => img.remove()); return img; };
+        const none = () => h('span', { class: 'plato-dish-result-thumb plato-dish-nophoto', 'aria-hidden': 'true' }, icon('dish', 18));   // same place, no photo
+        const pic = (d) => { if (!d.photo) return none(); const img = h('img', { class: 'plato-dish-result-thumb', alt: '', loading: 'lazy', width: 40, height: 40 }); photoUrl(d, '120x120').then((u) => { img.src = u; }).catch(() => img.replaceWith(none())); return img; };
         results.replaceChildren(...(found.length ? found.map((d) => h('li', {}, h('button', { class: 'plato-dish-result', type: 'button', onclick: () => add(d) },
           pic(d), h('strong', { text: d.name }), h('span', { class: 'plato-muted plato-small', text: ` por 1 ${d.serving_unit}: ${num(d.nutrition?.kcal, 0)} kcal` }))))
           : [h('li', { class: 'plato-muted plato-small', text: needle ? 'Ninguna receta coincide.' : 'No hay más recetas para agregar.' })]));

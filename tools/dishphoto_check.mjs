@@ -69,6 +69,8 @@ await step('U1', async () => {
   await p.waitFor(`document.querySelector('#list li.plato-dish[data-id="${dish.id}"]')`, 15000);
   await p.waitFor(imgOk(`#list li.plato-dish[data-id="${dish.id}"] img.plato-dish-thumb`), 10000);
   check('U1 the Recetas list shows the photo as a thumbnail next to the name', true);
+  const box = (sel) => p.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); const n = e.closest('li').querySelector('h3, strong, .plato-dish-name'); return { w: Math.round(r.width), h: Math.round(r.height), nameX: n ? Math.round(n.getBoundingClientRect().left - e.closest('li').getBoundingClientRect().left) : null }; })()`);
+  const withPhoto = await box(`#list li.plato-dish[data-id="${dish.id}"] img.plato-dish-thumb`);
   await p.click(`#list li.plato-dish[data-id="${dish.id}"] [data-action="edit"]`);
   await p.waitFor(`document.getElementById('dish-dialog')?.open`);
   await p.waitFor(imgOk('#dish-photo-preview'), 10000);
@@ -78,6 +80,13 @@ await step('U1', async () => {
   await p.waitFor(`!document.getElementById('dish-dialog')`, 10000);
   const after = (await api(`/api/collections/dishes/records/${dish.id}`)).json;
   check('U1 "Quitar foto" + Guardar removes the photo; the list shows no thumbnail', !after.photo && await p.eval(`!document.querySelector('#list li.plato-dish[data-id="${dish.id}"] img')`), JSON.stringify(after.photo));
+  await p.waitFor(`!!document.querySelector('#list li.plato-dish[data-id="${dish.id}"] .plato-dish-nophoto')`, 10000);
+  const placeholder = await box(`#list li.plato-dish[data-id="${dish.id}"] .plato-dish-nophoto`);
+  check('U1 with no photo, a plate icon takes the place of the photo: same size, the name starts at the same spot (owner 2026-12-23)',
+    placeholder && withPhoto && placeholder.w === withPhoto.w && placeholder.h === withPhoto.h && placeholder.nameX === withPhoto.nameX
+    && await p.eval(`!!document.querySelector('#list li.plato-dish[data-id="${dish.id}"] .plato-dish-nophoto svg') && document.querySelector('#list li.plato-dish[data-id="${dish.id}"] .plato-dish-nophoto').getAttribute('aria-hidden') === 'true'`),
+    JSON.stringify({ withPhoto, placeholder }));
+  await p.screenshot(`${OUT}/nophoto-1366.png`, { full: false });
 });
 
 await step('U2', async () => {

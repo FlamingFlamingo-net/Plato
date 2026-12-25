@@ -120,11 +120,13 @@ function card(d, links) {
     detail);
 }
 
-// a recipe photo (private file: photoUrl adds this user's file token); nothing when the recipe has none
+// a recipe photo (private file: photoUrl adds this user's file token); a plate icon in its place when there is none,
+// so every card lines up the same (owner, 2026-12-23)
+const noPhoto = (cls) => h('span', { class: `${cls} plato-dish-nophoto`, 'aria-hidden': 'true' }, icon('dish', 28));
 function thumb(d, size, cls) {
-  if (!d.photo) return null;
+  if (!d.photo) return noPhoto(cls);
   const img = h('img', { class: cls, alt: `Foto de ${d.name}`, loading: 'lazy', width: 120, height: 120 });
-  photoUrl(d, size).then((u) => { img.src = u; }).catch(() => { img.remove(); });
+  photoUrl(d, size).then((u) => { img.src = u; }).catch(() => { img.replaceWith(noPhoto(cls)); });
   return img;
 }
 
