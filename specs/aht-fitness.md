@@ -1329,7 +1329,7 @@ Server (migration + hook) → screens (Catálogo page, patient tab, phone card, 
 
 ---
 
-## Feature: Exercise plans (analysis of the client's sheet — proposal, waiting for answers)
+## Feature: Exercise plans (analysis of the client's sheet — answered 2026-12-24, see "Feature: Planes de ejercicio")
 
 **Source:** the client's hypertrophy template ("the most important sheet", 2026-10-27), an Excel workbook with macros. The file stays outside this public repo; its exercise list and texts are the client's and are not copied here.
 
@@ -2205,3 +2205,95 @@ A box in the recipe builder. The nutritionist types the dish as she would say it
 - Matching rules added during build (changed during build): a typed word matches a food word that is the same, that starts with it, or that has one letter more or less (5+ letters); never a shorter food word ("aguacate" ≠ "Agua") and never one changed letter ("crema" ≠ "Crepa"). Spelling pairs: yogurt/yoghur, cacahuate/cacachuate. Words the nutritionist did not type cost points; "entero", "fresco", "promedio", "natural" cost nothing; a state she did not type costs a little, so raw vs cooked stays her choice.
 - **Measured on the real SMAE list** (30 typical phrases, locally, data and script outside the repo): right food first in 28/30; 18 "Listo", 6 "Revisa" (huevo, aguacate, salmón, crema, papaya, avena), 3 "Elige la unidad" (the food has no such portion), 1 "Falta la cantidad" (sal al gusto). Wrong: "salsa verde" → "Salsa de pimienta verde" marked Listo (SMAE has no plain salsa verde); questionable: "1/4 de cebolla" → "Cebolla cocida". The nutritionist sees every row before adding.
 - Tests: `textparse_check` 18 (invented foods), `textrecipe_check` 12 (1/5 on the old screen). Full suite green. Not checked: a real phone.
+
+
+---
+
+## Feature: Planes de ejercicio — prescribe training like a diet (APPROVED 2026-12-24: owner "aos on all"; s1 BUILT v59, not yet validated by the client; s2, s3 next)
+
+**Owner (2026-12-24):** "the intent is that a nutritionist will be able to, just like prescribing the nutritional plan, [prescribe] an exercise plan." Answers to the sheet questions in "Feature: Exercise plans (analysis of the client's sheet)":
+1. **RER** is the label patients see.
+2. **No fixed limits.** A plan is as flexible as the nutritionist wants (weeks, days, exercises, sets come from her input).
+3. **Volume:** to be decided; see "What the sheet counts" below (my reading of his formulas) and question 3.
+4. **The patient does not log every set.** She sees the day's routine and can leave a comment; the nutritionist replies. It uses **the same card system as the food** (a card in the feed with ★ + text feedback).
+5. **Sharing:** same as food (a base library everyone can use, plus each nutritionist's own items).
+
+**Only for patients whose service includes Entrenamiento** (Entrenamiento or Nutrición + entrenamiento).
+
+### What the sheet counts (read from the client's formulas, 2026-12-24)
+- "Reporte" adds, per muscle group and week, the **prescribed sets (S)** of every exercise whose **"Grupo muscular"** column is that group, across all 6 days.
+- So a set counts **once, for the exercise's one main group**. No secondary muscles, no fractions. It counts what the coach **planned**, not what the patient did.
+- **A slip in his sheet (to tell the client, not to copy):** for "Semana 2" the formula reads one row too high on every day: it includes the header row and skips each day's 10th exercise (J). Weeks 1, 3, 4, 5 read the right rows.
+
+### Words (same idea as food)
+| Thing | Food today | Training (new) | Patient sees it? |
+|---|---|---|---|
+| Base item | Ingrediente (SMAE / USDA) | **Ejercicio**: name, muscle group, movement pattern, video link | name, video |
+| Reusable day | Plan de comidas | **Rutina**: exercises with sets, reps, RER, rest, note | no (a copy goes in the plan) |
+| The patient's actual plan | Dieta (Lun–Dom) | **Plan de ejercicio** (Lun–Dom, one or more weeks) | yes |
+| Patient's record | Registro de comida (card) | **Entrenamiento hecho** (card) + comment | yes |
+| Feedback | ★ + text on the card | the same ★ + text | yes |
+
+Rutinas are **copied** into a plan, never linked, like Planes de comidas.
+
+### Demo loop (nutritionist)
+1. Catálogo → **Ejercicios**: the base library (the client's, loaded once) plus "Nuevo ejercicio" (name, group, pattern, video link).
+2. Catálogo → **Rutinas** → "Nueva rutina" "Empujes": add exercises from the library; each line: **series**, **reps** (a number, a range "8–12", or short text "30 s"), **RER objetivo**, **descanso**, **nota**. A **"Volumen"** box shows sets per muscle group.
+3. Patient page → tab **Entrenamiento** → the plan: Lun–Dom, each day a routine or "Descanso". "Usar rutina" fills days (day chips, like "Usar plan de comidas"). Edits stay in this patient's plan.
+4. Weeks: one week by default (it repeats). **"Agregar semana"** copies the last week so she can raise sets or change RER; the plan has a **start date**, so the app knows which week is today.
+5. Guardar. The "Volumen por semana" table shows sets per muscle group per week.
+
+### Demo loop (patient)
+1. Hoy → **"Entrenamiento de hoy"**: each exercise with its **"Ver video"** link (opens YouTube in a new tab), S × R, RER objetivo with its meaning, descanso, nota. A rest day says "Hoy descansas".
+2. **"Lo hice"** → optional comment ("me dolió la rodilla en sentadilla") and optional minutes → a card **"Entrenamiento: Empujes"** in her feed and in the nutritionist's Recientes (Sin foto section).
+3. The nutritionist opens the card and replies with the existing **★ + text** feedback; the patient sees it on the card, as with meals.
+
+### Rules
+- **RER scale** (from the client's sheet): RER 5+, 4, 3, 2, 1, 0, Fallo (RER −1), each with a one-line meaning ("quedan 2 repeticiones en reserva"). The target is one value or a range (e.g. 2–3).
+- **No fixed limits** in the screens. Safety caps only, so a page stays usable: 60 exercises a routine, 20 sets an exercise, 12 weeks a plan (changeable later).
+- **Video links:** only http(s) links are saved; they open in a new tab. Nothing from YouTube is embedded in our pages.
+- **Library like food:** the base library is read-only for nutritionists (loaded by the admin from the client's sheet, which stays out of the repo); each nutritionist adds her own exercises (only she sees them). Archive / restore and the common sorts, as every Catálogo list.
+- **Volume** (question 3): planned sets of each exercise counted once for its muscle group, per week, as the sheet does.
+- **"Lo hice"** is one card per day and plan day; editing the comment is allowed until the nutritionist replies (same rule as meal logs). With minutes, it also counts for the **activity goal**.
+- The patient never sees other patients' plans, the library's private items, or the nutritionist's routine names (she sees the day's name the nutritionist gives it, e.g. "Empujes").
+
+### Screens
+- Catálogo: **Ejercicios** (list + editor), **Rutinas** (list + editor with Volumen box, Desglose-like "Volumen"). Static.
+- Patient page: tab **Entrenamiento** (plan editor, weeks, Volumen por semana). Static.
+- Patient Hoy: "Entrenamiento de hoy" + "Lo hice". Static. Feed card "Entrenamiento hecho" (patient and nutritionist), with the existing feedback.
+- Catálogo tile, back links and "Desglose" follow the food pages' patterns.
+
+### Decisions (2026-12-24, owner "aos on all")
+1. One week by default (it repeats); "Agregar semana" copies the last week; the plan has a start date.
+2. Rutinas are reusable days in Catálogo, copied into a plan, never linked.
+3. Volume = planned sets, once, for the exercise's main muscle group, per week (as the sheet). Secondary muscles later.
+4. "Lo hice": optional comment + optional minutes (count for the activity goal); the comment is editable until the nutritionist replies.
+5. The client's ~200-exercise list is loaded once as a read-only base; each nutritionist adds her own.
+6. RER labels use the client's scale with its emojis, each with a one-line meaning.
+7. Reps: a number, a range ("8–12") or short text ("30 s", "AMRAP").
+8. Training data is in "Descargar mis datos" and is deleted when an account is closed.
+9. Slices s1 → s3 in order, each with its own commit OK and deploy.
+10. The Semana 2 formula slip goes on the list of things to tell the client.
+
+### Slices
+1. **s1 Library + Rutinas:** exercises collection (base + own), loader for the client's sheet (outside the repo), Rutinas with the Volumen box.
+2. **s2 The patient's plan:** Entrenamiento tab, weeks, start date, Usar rutina, Volumen por semana; the patient's Hoy shows the day.
+3. **s3 "Lo hice" cards + feedback:** comment, minutes → activity goal, ★ + text reply, feed.
+4. **Later:** weekly training templates (Planes semanales), printout/export of the plan, intake ("Datos": goals, injuries, experience), per-set logging if the client wants it after all, secondary muscles in volume.
+
+### Acceptance (not checked yet)
+1. A routine with Press banca 4 series + Fondos 3 series (both Pectoral) shows Volumen "Pectoral 7".
+2. A 2-week plan starting Monday: on day 9 the patient's Hoy shows week 2's Tuesday.
+3. "Lo hice" with a comment → the card appears for both; the nutritionist's ★★ + text shows on the patient's card; with 40 minutes the activity goal counts the day.
+4. A patient with service Nutrición only sees no Entrenamiento anywhere; another patient cannot read this plan (probe).
+5. A `javascript:` video link is refused; a YouTube link opens in a new tab.
+6. 320 / 390 px fit; full suite and probe green.
+
+### Not now
+- Per-set logging and next-set advice (the sheet's Microbloques): the owner chose a day-level record (answer 4).
+- Embedded videos, exercise photos, timers.
+
+### Slice s1 — built (v59)
+- Nutritionist: Catálogo → **Ejercicios** (base library with a "Base" badge, her own marked "Tuyo"; search, group filter, "Ver video" opens in a new tab; "Nuevo ejercicio" / Editar / Archivar / Restaurar for her own; never deleted) and **Rutinas** (list with Desglose and archive; editor: search the library, per line Series / Repeticiones / RER objetivo / Descanso / Nota, reorder ↑↓, a live **Volumen** box). The Catálogo tiles "Ejercicios" and "Rutinas" replace the locked "Planes de ejercicio" tile. Patients: nothing changes.
+- Server: collections `exercises` (base = no owner, read-only, shared; own = private; delete only by the admin) and `routines` (private). `training.pb.js` checks names, http(s)-only video links, 1–60 lines, 1–20 sets, RER from the client's scale, short texts, that each exercise is base or hers; it stores a snapshot of each exercise (name, group, video) and the server's archive time. Loader `tools/load_exercises.py` (dry run by default; adds, updates, and archives names no longer in the file). The client's list is converted outside the repo: 188 exercises (28 with a video); one name is repeated in his sheet ("Elevación alternada de pierna colgado", kept once) — add it to the client list with the Semana 2 slip.
+- Tests: `trainingapi_check` 14, `routines_check` 15 (both fail without the slice); `home_check` H6 now expects 8 Catálogo tiles. Not checked: a real phone; the live library load (needs a temporary admin, owner approval).
