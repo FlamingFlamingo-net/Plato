@@ -50,6 +50,7 @@
         <nav role="tablist" aria-label="Secciones del paciente">
           <button type="button" role="tab" id="t-overview" aria-controls="overview" data-tab="overview">Resumen</button>
           <button type="button" role="tab" id="t-diet" aria-controls="diet" data-tab="diet">Dieta</button>
+          <button type="button" role="tab" id="t-training" aria-controls="training" data-tab="training" hidden>Entrenamiento</button>
           <button type="button" role="tab" id="t-log" aria-controls="log" data-tab="log">Registros <span class="badge plato-badge-new" id="log-count" hidden></span></button>
           <button type="button" role="tab" id="t-notes" aria-controls="notes" data-tab="notes">Notas</button>
           <button type="button" role="tab" id="t-access" aria-controls="access" data-tab="access">Acceso</button>
@@ -132,6 +133,9 @@
         </div>
 
         <!-- Meal photos -->
+        <!-- Training plan (spec "Feature: Planes de ejercicio", s2) -->
+        <div role="tabpanel" id="training" aria-labelledby="t-training" hidden></div>
+
         <div role="tabpanel" id="log" aria-labelledby="t-log" hidden>
           <section class="card plato-week plato-week--nutri" aria-labelledby="goals-title" id="goals">
             <header class="plato-row plato-row--between">

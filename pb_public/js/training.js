@@ -65,3 +65,53 @@ export function videoLink(url, label = 'Ver video') {
   if (!/^https?:\/\//i.test(url || '')) return null;
   return h('a', { class: 'plato-video-link', href: url, target: '_blank', rel: 'noopener noreferrer' }, `${label} ↗`);
 }
+
+// ---- the patient's plan (slice s2) ----
+const dayNum = (ymd) => Math.floor(Date.parse(`${ymd}T00:00:00Z`) / 86400000);
+const weekdayOf = (ymd) => ((new Date(`${ymd}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;   // 1 = lunes
+// which week and day of the plan a date falls on: the week of start_date is week 1; after the last week the last one repeats
+// → { before: true } | { week: 0-based index, weekday: 1..7, day: { title, items } | null (rest), repeating }
+export function planDay(plan, ymd) {
+  const weeks = Array.isArray(plan?.weeks) ? plan.weeks : [];
+  if (!weeks.length || !plan.start_date) return null;
+  const startMonday = dayNum(plan.start_date) - (weekdayOf(plan.start_date) - 1);
+  const todayMonday = dayNum(ymd) - (weekdayOf(ymd) - 1);
+  if (dayNum(ymd) < dayNum(plan.start_date)) return { before: true };
+  const raw = Math.floor((todayMonday - startMonday) / 7);
+  const week = Math.min(raw, weeks.length - 1);
+  const weekday = weekdayOf(ymd);
+  return { week, weekday, day: weeks[week]?.[String(weekday)] || null, repeating: raw >= weeks.length };
+}
+
+// volume per week: { groups: [g…], rows: [[g, [sets per week…]]], totals: [per week] }
+export function weeklyVolume(weeks) {
+  const per = (weeks || []).map((w) => volume(Object.values(w || {}).flatMap((d) => d?.items || [])));
+  const groups = [...new Set(per.flatMap((v) => v.rows.map(([g]) => g)))]
+    .sort((a, b) => Math.max(...per.map((v) => v.rows.find(([g]) => g === b)?.[1] || 0)) - Math.max(...per.map((v) => v.rows.find(([g]) => g === a)?.[1] || 0)) || (GROUP_LABEL[a] || '').localeCompare(GROUP_LABEL[b] || ''));
+  return { groups, rows: groups.map((g) => [g, per.map((v) => v.rows.find(([x]) => x === g)?.[1] || 0)]), totals: per.map((v) => v.total) };
+}
+export function weeklyVolumeTable(weeks, { id } = {}) {
+  const v = weeklyVolume(weeks);
+  const box = h('section', { class: 'plato-vol', id, 'aria-label': 'Volumen por semana' }, h('h3', { class: 'plato-vol-title', text: 'Volumen por semana' }));
+  if (!v.groups.length) { box.append(h('p', { class: 'plato-muted plato-small', text: 'Agrega ejercicios para ver las series por grupo muscular.' })); return box; }
+  box.append(h('div', { class: 'plato-vol-scroll' }, h('table', { class: 'table plato-vol-table plato-vol-weeks', 'data-table': 'weekly-volume' },
+    h('caption', { class: 'sr-only', text: 'Series planeadas por grupo muscular y semana' }),
+    h('thead', {}, h('tr', {}, h('th', { scope: 'col', text: 'Grupo muscular' }), ...v.totals.map((_, i) => h('th', { scope: 'col', text: `Sem. ${i + 1}` })))),
+    h('tbody', {}, ...v.rows.map(([g, ns]) => h('tr', { dataset: { group: g } }, h('th', { scope: 'row', text: GROUP_LABEL[g] || g }), ...ns.map((n) => h('td', { text: String(n) }))))),
+    h('tfoot', {}, h('tr', {}, h('th', { scope: 'row', text: 'Total' }), ...v.totals.map((n) => h('td', { text: String(n) })))))));
+  box.append(h('p', { class: 'plato-muted plato-small', text: 'Series planeadas, una vez, para el grupo principal de cada ejercicio.' }));
+  return box;
+}
+
+// the patient's view of one day (Hoy, and the nutritionist's preview)
+export function dayView(day, { heading = 'Entrenamiento de hoy' } = {}) {
+  if (!day) return h('p', { class: 'plato-tr-rest', text: 'Hoy descansas. 💤' });
+  return h('div', { class: 'plato-tr-day' },
+    day.title ? h('p', { class: 'plato-tr-title' }, h('strong', { text: day.title })) : null,
+    day.items?.length ? h('ol', { class: 'plato-tr-items', 'aria-label': heading }, ...day.items.map((l) => h('li', { class: 'plato-tr-item' },
+      h('div', { class: 'plato-tr-item-head' }, h('strong', { text: l.name }), videoLink(l.video)),
+      h('p', { class: 'plato-tr-item-dose', text: [`${l.sets} ${l.sets === 1 ? 'serie' : 'series'} × ${l.reps || '—'}`, l.rest ? `descanso ${l.rest}` : ''].filter(Boolean).join(' · ') }),
+      Array.isArray(l.rer) ? h('p', { class: 'plato-tr-item-rer' }, h('span', { text: rerTextLong(l.rer) }), h('span', { class: 'plato-muted', text: ` — ${rerMeaning(l.rer)}` })) : null,
+      l.note ? h('p', { class: 'plato-muted plato-small', text: l.note }) : null))) : null);
+}
+const rerTextLong = (rer) => (rer[0] === rer[1] ? rerLabel(rer[0]) : `${rerLabel(rer[1])} a ${rerLabel(rer[0]).replace(/^\S+ /, '')}`);

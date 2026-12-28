@@ -11,6 +11,8 @@ import { feedbackText } from './feedback.js';
 import { kindsFor, indexLogs, weeklyChart, goalText, SERVICE_LABEL } from './goals.js';
 import { notesFor, dayLabel, timeRange } from './appointments.js';
 import { moodLabel } from './mood.js';
+import { lineText as trainingLine } from './training.js';
+import { WEEKDAYS } from './api.js';
 
 offlineBanner();
 const me = await requireRole('nutritionists');
@@ -43,7 +45,8 @@ try {
   ]);
   const appts = await list('appointments', { filter: `patient = ${pid}`, sort: 'starts_at', perPage: 500 });
   const apptNotes = await notesFor(appts.map((x) => x.id));
-  data = { patient, measurements, diet, logs, notes, acts, progress, appts, apptNotes, moods };
+  const [training] = await list('training_plans', { filter: `patient = ${pid}`, perPage: 1 }).catch(() => []);
+  data = { patient, measurements, diet, logs, notes, acts, progress, appts, apptNotes, moods, training };
   document.title = `Datos de ${patient.name} — AHT Fitness`;
   await render();
   statusEl.hidden = true;
@@ -122,6 +125,15 @@ async function render() {
 
     section(diet?.title ? `Dieta: ${diet.title}` : 'Dieta',
       diet && hasDiet(diet.meals, snacksOf(diet), diet.plan) ? weekList(diet.meals, snacksOf(diet), diet.plan, patient.show_numbers ? diet.plan_calc : null) : h('p', { class: 'doc-empty', text: 'Sin dieta asignada.' })),
+
+    section('Plan de ejercicio',
+      data.training ? h('div', {},
+        h('p', { text: `Empieza el ${shortDate(data.training.start_date)} · ${data.training.weeks.length} ${data.training.weeks.length === 1 ? 'semana (se repite)' : 'semanas'}` }),
+        data.training.notes ? h('p', { text: `Indicaciones: ${data.training.notes}` }) : null,
+        ...data.training.weeks.map((w, wi) => h('div', { class: 'doc-training-week' }, h('h3', { text: `Semana ${wi + 1}` }),
+          h('ul', {}, ...WEEKDAYS.map((name, di) => { const d = w[String(di + 1)]; return h('li', {}, h('strong', { text: `${name}: ` }),
+            d ? `${d.title || 'Entrenamiento'}${d.items?.length ? ' — ' + d.items.map((l) => `${l.name} ${trainingLine(l)}`).join('; ') : ''}` : 'descanso'); })))))
+        : h('p', { class: 'doc-empty', text: 'Sin plan de ejercicio.' })),
 
     section(`Comidas registradas (${logs.length})`,
       logs.length ? h('div', { class: 'doc-logs' }, ...photoCards) : h('p', { class: 'doc-empty', text: 'Sin comidas registradas.' })),

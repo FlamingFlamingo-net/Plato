@@ -10,6 +10,8 @@ import { patientShell } from './shell.js';
 import { loadGoalData, weekCard, mondayOf, kindsFor } from './goals.js';
 import { mountNextAppointment } from './next-appt.js';
 import { mountMood } from './mood.js';
+import { planDay, dayView } from './training.js';
+import { hasTraining } from './goals.js';
 
 const { me, nutritionist } = await patientShell('today');
 const today = localDate();
@@ -210,4 +212,17 @@ try {
   }
 } catch (e) {
   actStatus.textContent = e.message;
+}
+
+// Today's training (spec "Feature: Planes de ejercicio", s2): only when the service includes training and a plan exists.
+if (hasTraining(me.service)) {
+  list('training_plans', { filter: `patient = ${q(me.id)}`, perPage: 1 }).then(([plan]) => {
+    if (!plan) return;
+    const pd = planDay(plan, today);
+    const box = document.getElementById('tr-today'), body = document.getElementById('tr-body');
+    body.replaceChildren(
+      pd?.before ? h('p', { class: 'plato-muted', text: `Tu plan de ejercicio empieza el ${longDate(plan.start_date).toLowerCase()}.` }) : dayView(pd?.day),
+      plan.notes ? h('p', { class: 'plato-muted plato-small plato-tr-notes', text: plan.notes }) : null);
+    box.hidden = false;
+  }).catch(() => {});
 }

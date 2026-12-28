@@ -17,6 +17,7 @@ import { loadGoalData, weekCard, weeklyChart, mondayOf, addDays, kindsFor, goalT
 import { weightChart } from './charts.js';
 import { mountPatientAppointments } from './patient-appts.js';
 import { loadMoods, moodStrip, weekSummary } from './mood.js';
+import { mountTraining } from './patient-training.js';
 
 offlineBanner();
 const me = await requireRole('nutritionists');
@@ -652,6 +653,7 @@ document.getElementById('goals-edit').addEventListener('click', () => {
       activity_goal_days: Number(aDays.value), activity_goal_min: Number(aMin.value), goal_week: localMonday() };
     try { patient = await busy(document.getElementById('gd-save'), () => update('patients', p.id, body)); } catch (err) { formError(form, err.message); return; }
     goalsDialog.close();
+    document.getElementById('t-training').hidden = !hasTraining(patient.service);   // the service decides the Entrenamiento tab
     toast('Metas guardadas. Tu paciente las ve en su app.');
     renderGoals().catch(() => {});
   });
@@ -875,7 +877,10 @@ document.getElementById('print-week').addEventListener('click', () => {
   location.href = `/diet-print.html?id=${encodeURIComponent(patient.id)}`;
 });
 renderAccess();
-const loaders = { overview: loadMeasurements, diet: loadDiet, log: loadLogs, notes: loadNotes };
+// the Entrenamiento tab only for patients whose service includes training (spec "Feature: Planes de ejercicio")
+document.getElementById('t-training').hidden = !hasTraining(patient.service);
+const loadTraining = () => mountTraining(document.getElementById('training'), { patient, me, closed });
+const loaders = { overview: loadMeasurements, diet: loadDiet, training: loadTraining, log: loadLogs, notes: loadNotes };
 const loaded = new Set();
 wireTabs(document.getElementById('tabs'), (tab) => {
   if (loaded.has(tab) || !loaders[tab]) return;

@@ -139,13 +139,15 @@ export function wireTabs(root, onShow) {
     history.replaceState(null, '', url);
     onShow?.(tab.dataset.tab);
   };
-  tabs.forEach((t, i) => {
+  // hidden tabs (e.g. Entrenamiento for a nutrition-only patient) are skipped by the arrows and by ?tab=
+  tabs.forEach((t) => {
     t.addEventListener('click', () => show(t));
     t.addEventListener('keydown', (e) => {
       const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-      if (d) { e.preventDefault(); show(tabs[(i + d + tabs.length) % tabs.length], true); }
+      const shown = tabs.filter((x) => !x.hidden), i = shown.indexOf(t);
+      if (d) { e.preventDefault(); show(shown[(i + d + shown.length) % shown.length], true); }
     });
   });
   const wanted = new URL(location.href).searchParams.get('tab');
-  show(tabs.find((t) => t.dataset.tab === wanted) || tabs[0]);
+  show(tabs.find((t) => t.dataset.tab === wanted && !t.hidden) || tabs[0]);
 }

@@ -28,3 +28,16 @@ onRecordUpdateRequest((e) => {
   T.stampArchive(e.record, e.record.original());
   e.next();
 }, "routines");
+
+// the patient's plan (slice s2)
+onRecordCreateRequest((e) => {
+  const T = require(`${__hooks}/training_lib.js`);
+  T.buildPlan(e.app, e.record);
+  e.next();
+}, "training_plans");
+
+onRecordUpdateRequest((e) => {
+  const T = require(`${__hooks}/training_lib.js`);
+  T.buildPlan(e.app, e.record);
+  e.next();
+}, "training_plans");

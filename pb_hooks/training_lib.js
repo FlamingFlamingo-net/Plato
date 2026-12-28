@@ -2,7 +2,7 @@
 // training_lib.js — Planes de ejercicio (spec "Feature: Planes de ejercicio"): checks the collection rules cannot express.
 // Shared by pb_hooks/training.pb.js (required inside each handler: hooks run in separate JS runtimes).
 
-const MAX_ITEMS = 60, MAX_SETS = 20;
+const MAX_ITEMS = 60, MAX_SETS = 20, MAX_WEEKS = 12;
 const RER = [5, 4, 3, 2, 1, 0, -1];   // 5 = "5+", -1 = fallo
 
 function fail(m) { throw new BadRequestError(m); }
@@ -34,8 +34,14 @@ function buildRoutine(app, r) {
   const items = jget(r, "items") || [];
   if (!Array.isArray(items)) fail("La rutina no tiene el formato esperado.");
   if (!items.length) fail("Agrega al menos un ejercicio.");
-  if (items.length > MAX_ITEMS) fail(`Máximo ${MAX_ITEMS} ejercicios por rutina.`);
-  const out = items.map((it, i) => {
+  r.set("items", buildItems(app, items, owner, ""));
+}
+
+// lines of a routine or of a plan day (where = "Lunes, semana 2: " in messages)
+function buildItems(app, items, owner, where) {
+  if (!Array.isArray(items)) fail(`${where}la lista de ejercicios no tiene el formato esperado.`);
+  if (items.length > MAX_ITEMS) fail(`${where}máximo ${MAX_ITEMS} ejercicios por día.`);
+  return items.map((it, i) => {
     const n = i + 1;
     if (!it || typeof it !== "object") fail(`Ejercicio ${n}: no tiene el formato esperado.`);
     let ex;
@@ -56,7 +62,40 @@ function buildRoutine(app, r) {
       name: ex.getString("name"), group: ex.getString("muscle_group"), video: ex.getString("video_url"),
     };
   });
-  r.set("items", out);
+}
+
+// training_plans: 1–12 weeks; each week { "1".."7": { title, items } } (a missing day = rest); a day needs a title or exercises.
+// The patient's service must include training; the start date is a day (YYYY-MM-DD).
+const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+function buildPlan(app, r) {
+  let patient;
+  try { patient = app.findRecordById("patients", r.getString("patient")); } catch (_) { fail("Ese paciente no existe."); }
+  const svc = patient.getString("service");
+  if (svc !== "training" && svc !== "both") fail("Este paciente no tiene el servicio de entrenamiento. Actívalo en su Resumen.");
+  const owner = r.getString("nutritionist");
+  const start = r.getString("start_date").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || isNaN(Date.parse(start + "T00:00:00Z"))) fail("Elige la fecha de inicio del plan.");
+  r.set("start_date", start);
+  r.set("notes", text(r.getString("notes"), 1000, "Indicaciones"));
+  const weeks = jget(r, "weeks");
+  if (!Array.isArray(weeks) || !weeks.length) fail("El plan necesita al menos una semana.");
+  if (weeks.length > MAX_WEEKS) fail(`Máximo ${MAX_WEEKS} semanas por plan.`);
+  const out = weeks.map((w, wi) => {
+    if (!w || typeof w !== "object" || Array.isArray(w)) fail(`Semana ${wi + 1}: no tiene el formato esperado.`);
+    const days = {};
+    for (const k of Object.keys(w)) {
+      const d = Number(k);
+      if (!Number.isInteger(d) || d < 1 || d > 7 || String(d) !== k) fail(`Semana ${wi + 1}: día desconocido.`);
+      const where = `${DAYS[d - 1]}, semana ${wi + 1}: `;
+      const day = w[k] || {};
+      const title = text(day.title, 60, `${where}nombre del día`);
+      const items = buildItems(app, day.items || [], owner, where);
+      if (!title && !items.length) continue;   // nothing = rest day
+      days[k] = { title, items };
+    }
+    return days;
+  });
+  r.set("weeks", out);
 }
 
 // archived_at is the server's time; it never moves once set
@@ -67,4 +106,4 @@ function stampArchive(r, o) {
   if (is && was) r.set("archived_at", o.getString("archived_at"));
 }
 
-module.exports = { checkExercise, buildRoutine, stampArchive, MAX_ITEMS, MAX_SETS, RER };
+module.exports = { checkExercise, buildRoutine, buildItems, buildPlan, stampArchive, MAX_ITEMS, MAX_SETS, MAX_WEEKS, RER };
