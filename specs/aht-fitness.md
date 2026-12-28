@@ -2209,7 +2209,7 @@ A box in the recipe builder. The nutritionist types the dish as she would say it
 
 ---
 
-## Feature: Planes de ejercicio — prescribe training like a diet (APPROVED 2026-12-24: owner "aos on all"; s1 BUILT v59, not yet validated by the client; s2, s3 next)
+## Feature: Planes de ejercicio — prescribe training like a diet (APPROVED 2026-12-24: owner "aos on all"; s1 BUILT v59, s2 BUILT v60, not yet validated by the client; s3 next)
 
 **Owner (2026-12-24):** "the intent is that a nutritionist will be able to, just like prescribing the nutritional plan, [prescribe] an exercise plan." Answers to the sheet questions in "Feature: Exercise plans (analysis of the client's sheet)":
 1. **RER** is the label patients see.
@@ -2297,3 +2297,11 @@ Rutinas are **copied** into a plan, never linked, like Planes de comidas.
 - Nutritionist: Catálogo → **Ejercicios** (base library with a "Base" badge, her own marked "Tuyo"; search, group filter, "Ver video" opens in a new tab; "Nuevo ejercicio" / Editar / Archivar / Restaurar for her own; never deleted) and **Rutinas** (list with Desglose and archive; editor: search the library, per line Series / Repeticiones / RER objetivo / Descanso / Nota, reorder ↑↓, a live **Volumen** box). The Catálogo tiles "Ejercicios" and "Rutinas" replace the locked "Planes de ejercicio" tile. Patients: nothing changes.
 - Server: collections `exercises` (base = no owner, read-only, shared; own = private; delete only by the admin) and `routines` (private). `training.pb.js` checks names, http(s)-only video links, 1–60 lines, 1–20 sets, RER from the client's scale, short texts, that each exercise is base or hers; it stores a snapshot of each exercise (name, group, video) and the server's archive time. Loader `tools/load_exercises.py` (dry run by default; adds, updates, and archives names no longer in the file). The client's list is converted outside the repo: 188 exercises (28 with a video); one name is repeated in his sheet ("Elevación alternada de pierna colgado", kept once) — add it to the client list with the Semana 2 slip.
 - Tests: `trainingapi_check` 14, `routines_check` 15 (both fail without the slice); `home_check` H6 now expects 8 Catálogo tiles. Not checked: a real phone; the live library load (needs a temporary admin, owner approval).
+
+### Slice s2 — built (v60)
+- Nutritionist: patient page tab **Entrenamiento** (only when the service includes training; it appears or hides when the service changes): start date, **Indicaciones** (the patient sees them), weeks (**Agregar semana** copies the last one; Quitar esta semana; max 12), day chips Lun–Dom with each day's name or "Descanso", the day editor (name + the same exercise lines as Rutinas), **Usar rutina** (copies a routine into the days chosen in this week), **Hacer este día descanso**, **Volumen por semana** (groups × weeks), and "Hoy el paciente ve: semana N, día". A closed account is read-only.
+- Patient: Hoy → **Entrenamiento de hoy** (day name, each exercise with "Ver video" in a new tab, series × reps, descanso, the RER with its meaning, the note, the indicaciones). Rest day: "Hoy descansas". Before the start date: "Tu plan de ejercicio empieza el …". Nothing for nutrition-only patients.
+- Rule decided during build (changed during build): the week of the start date is week 1; **after the last week the last week repeats** (a 1-week plan repeats every week), until the nutritionist changes the plan.
+- Server: collection `training_plans` (one per patient; the patient reads her own; her nutritionist writes while the account is open; deleting the patient deletes it). `training_lib.js buildPlan` checks the training service, the start date, 1–12 weeks, days 1–7, a 60-character day name, the same line rules and snapshot as routines; an empty day is stored as a rest day.
+- Export ("Datos de …") includes the plan (decision 8). Closing an account keeps the plan read-only; deleting the patient deletes it.
+- Tests: `trainingplanapi_check` 10, `trainingplan_check` 15 (both fail without the slice); `routines_check` 15 still passes after the shared lines editor (`routine-lines.js`). Not checked: a real phone.
