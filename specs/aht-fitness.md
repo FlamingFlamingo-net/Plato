@@ -2209,7 +2209,7 @@ A box in the recipe builder. The nutritionist types the dish as she would say it
 
 ---
 
-## Feature: Planes de ejercicio — prescribe training like a diet (APPROVED 2026-12-24: owner "aos on all"; s1 BUILT v59, s2 BUILT v60, not yet validated by the client; s3 next)
+## Feature: Planes de ejercicio — prescribe training like a diet (APPROVED 2026-12-24: owner "aos on all"; s1–s3 BUILT v59–v61, not yet validated by the client)
 
 **Owner (2026-12-24):** "the intent is that a nutritionist will be able to, just like prescribing the nutritional plan, [prescribe] an exercise plan." Answers to the sheet questions in "Feature: Exercise plans (analysis of the client's sheet)":
 1. **RER** is the label patients see.
@@ -2305,3 +2305,12 @@ Rutinas are **copied** into a plan, never linked, like Planes de comidas.
 - Server: collection `training_plans` (one per patient; the patient reads her own; her nutritionist writes while the account is open; deleting the patient deletes it). `training_lib.js buildPlan` checks the training service, the start date, 1–12 weeks, days 1–7, a 60-character day name, the same line rules and snapshot as routines; an empty day is stored as a rest day.
 - Export ("Datos de …") includes the plan (decision 8). Closing an account keeps the plan read-only; deleting the patient deletes it.
 - Tests: `trainingplanapi_check` 10, `trainingplan_check` 15 (both fail without the slice); `routines_check` 15 still passes after the shared lines editor (`routine-lines.js`). Not checked: a real phone.
+
+### Slice s3 — built (v61)
+- Patient: under "Entrenamiento de hoy", **Lo hice** → an optional comment and optional minutes → "Lo hiciste · 45 min" with the comment; **Editar** / **Quitar** until the nutritionist replies; then her reply (★ + text, "Tu nutrióloga/o") shows there, and replies on earlier days join "Retroalimentación de tu nutrióloga/o". The minutes count for the activity goal ("Tu semana", the patient list badges, Inicio's "por debajo de su meta", the export) without adding a second activity record.
+- Nutritionist: a card **"Entrenamiento: <día>"** ("lo hizo · 2 ejercicios · 45 min · semana 1", the comment) on Inicio (Actividades, Recientes, Sin foto) and in the patient's Registros, with **Dar retroalimentación** (stars + text, the same dialog as meal photos) and Marcar vista; counted in "sin ver".
+- Server: collection `training_logs` (one per patient and day). The server fills the day's name, week, weekday and number of exercises from the plan; it refuses a rest day, a date outside today/yesterday (with a day of margin), a patient without the training service or without a plan. The patient may change only her comment and minutes, and delete, until the reply; the nutritionist may only mark seen and reply; the reply time is the server's (feedback_lib.js, as for meals).
+- Changed during build: the record lives in its own collection (not in activity_logs, whose minutes are required) and its minutes are added to the activity goal on screen.
+- Also in this slice: exercise names and patterns are stored with one way of writing accents (NFC). The client's sheet writes 69 of 188 names with a separate accent mark ("o" + "´"); they look the same but are different text. The loader and the server now normalise them, and a reload matches the old ones (live library to be reloaded after the deploy: 0 new, names rewritten).
+- Export: "Entrenamientos hechos" (date, day, minutes, comment, reply).
+- Tests: `traininglogapi_check` 9, `traininglog_check` 11 (both fail without the slice), `trainingapi_check` 15 (+ the accents check). Not checked: a real phone.
