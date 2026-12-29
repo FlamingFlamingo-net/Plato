@@ -41,3 +41,16 @@ onRecordUpdateRequest((e) => {
   T.buildPlan(e.app, e.record);
   e.next();
 }, "training_plans");
+
+// "Lo hice" (slice s3): the server fills the day from the plan; the feedback fields follow the meal rules (feedback_lib.js)
+onRecordCreateRequest((e) => {
+  const T = require(`${__hooks}/training_lib.js`);
+  T.checkTrainingLog(e.app, e.record, true);
+  e.next();
+}, "training_logs");
+
+onRecordUpdateRequest((e) => {
+  const T = require(`${__hooks}/training_lib.js`);
+  T.checkTrainingLog(e.app, e.record, false);
+  require(`${__hooks}/feedback_lib.js`).feedbackUpdate(e, true);
+}, "training_logs");

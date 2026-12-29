@@ -95,11 +95,13 @@ function render(patients, counts, actCounts = {}, progCounts = {}) {
 async function weekBadges(patients) {
   const monday = mondayOf();
   const f = `date >= ${q(monday)} && patient.archived_at = ""`;
-  const [diets, meals, acts] = await Promise.all([
+  const [diets, meals, acts0, training] = await Promise.all([
     list('diets', { fields: 'patient,meals,snacks', perPage: 500 }),
     list('meal_logs', { filter: f, fields: 'patient,date,slot', perPage: 1000 }),
     list('activity_logs', { filter: f, fields: 'patient,date,minutes', perPage: 1000 }),
+    list('training_logs', { filter: `${f} && minutes > 0`, fields: 'patient,date,minutes', perPage: 1000 }).catch(() => []),
   ]);
+  const acts = [...acts0, ...training];   // "Lo hice" minutes count as activity
   const by = (rows) => rows.reduce((m, r) => ((m[r.patient] ||= []).push(r), m), {});
   const dm = Object.fromEntries(diets.map((d) => [d.patient, d])), mm = by(meals), am = by(acts);
   for (const p of patients) {

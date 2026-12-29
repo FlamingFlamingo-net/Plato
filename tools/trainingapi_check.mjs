@@ -101,5 +101,14 @@ const rt = (await api(`/api/collections/routines/records/${r1.json.id}`)).json;
 check('L2 reloading: 1 new, the video updated, the missing one archived (not deleted); routines still show it',
   /1 new, 2 updated, 1 archived/.test(ok2.stdout) && after['Remo prueba'] && after['Press prueba'].video_url.endsWith('new') && !!after['Fondos prueba']?.archived_at && rt.items[1].name === 'Fondos prueba', ok2.stdout + ok2.stderr);
 
+// N1 one way to write accents: a decomposed "o + ´" (as in the client's sheet) is stored as "ó", and a reload matches it
+const NFD = 'Elevación prueba';
+const ld3 = load(['Press prueba,Pectoral,Empuje horizontal,https://www.youtube.com/watch?v=new', 'Curl prueba,Bíceps,,', 'Remo prueba,Espalda,Tracción horizontal,', `${NFD},Deltoides medio,,`]);
+const n1 = (await api(`/api/collections/exercises/records?perPage=50&filter=${enc('dataset = "base"')}`)).json.items.filter((x) => x.name.normalize('NFC') === 'Elevación prueba');
+const ld4 = load(['Press prueba,Pectoral,Empuje horizontal,https://www.youtube.com/watch?v=new', 'Curl prueba,Bíceps,,', 'Remo prueba,Espalda,Tracción horizontal,', 'Elevación prueba,Deltoides medio,,']);
+const own = await api('/api/collections/exercises/records', { method: 'POST', body: { nutritionist: NID, name: 'Rotación mía', muscle_group: 'otro' } });
+check('N1 decomposed accents are stored composed (loader and server), and reloading matches them (no duplicate)',
+  ld3.status === 0 && n1.length === 1 && n1[0].name === 'Elevación prueba' && /0 new, 4 updated/.test(ld4.stdout) && own.json?.name === 'Rotación mía', JSON.stringify([n1.map((x) => [...x.name].length), ld4.stdout, own.json?.name]));
+
 const ok = results.filter(Boolean).length; console.log(`${ok}/${results.length} passed`);
 process.exit(ok === results.length ? 0 : 1);

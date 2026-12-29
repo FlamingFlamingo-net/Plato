@@ -1032,3 +1032,9 @@ details.plato-group > .plato-group-list { padding: 0 1rem 0.75rem; }
 .plato-tr-item-dose { font-variant-numeric: tabular-nums; }
 .plato-tr-rest { margin: 0; }
 .plato-tr-notes { margin: 0.75rem 0 0; }
+/* Planes de ejercicio s3: "Lo hice" */
+.plato-tr-done { display: grid; gap: 0.5rem; margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.plato-tr-done > .btn { justify-self: start; }
+.plato-tr-did { margin: 0; display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; }
+.plato-tr-form .field { min-width: 0; }
+.plato-tr-form #tr-minutes { max-width: 8rem; }

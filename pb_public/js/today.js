@@ -1,11 +1,11 @@
 // today.js — the patient's day: the plate, the day's meals as a checklist, extra meals, and today's activity.
 // Check first ("lo comí"), then an optional photo (spec "Feature: Weekly goals", slice 1). Today and yesterday.
 import { slotContent, dayTotalEl } from './week.js';
-import { list, create, remove, photoUrl, q, SLOTS, SLOT_LABEL, localDate, isoWeekday, plannedSlots } from './api.js';
+import { list, create, update, remove, photoUrl, q, SLOTS, SLOT_LABEL, localDate, isoWeekday, plannedSlots } from './api.js';
 import { h, icon, longDate, toast, timeOf } from './ui.js';
 import { plate } from './charts.js';
 import { activitySummary } from './activity.js';
-import { feedbackEl, lastSeen, markSeen, isNewSince } from './feedback.js';
+import { feedbackEl, lastSeen, markSeen, isNewSince, hasFeedback } from './feedback.js';
 import { patientShell } from './shell.js';
 import { loadGoalData, weekCard, mondayOf, kindsFor } from './goals.js';
 import { mountNextAppointment } from './next-appt.js';
@@ -215,14 +215,75 @@ try {
 }
 
 // Today's training (spec "Feature: Planes de ejercicio", s2): only when the service includes training and a plan exists.
+// "Lo hice" (s3): one record a day with an optional comment and minutes (minutes count for the activity goal); editable and
+// removable until the nutritionist replies; her ★ + text reply shows here, like on meals.
+const trSince = lastSeen('training');
 if (hasTraining(me.service)) {
-  list('training_plans', { filter: `patient = ${q(me.id)}`, perPage: 1 }).then(([plan]) => {
+  list('training_plans', { filter: `patient = ${q(me.id)}`, perPage: 1 }).then(async ([plan]) => {
     if (!plan) return;
     const pd = planDay(plan, today);
     const box = document.getElementById('tr-today'), body = document.getElementById('tr-body');
+    const done = h('div', { class: 'plato-tr-done', id: 'tr-done-box' });
     body.replaceChildren(
       pd?.before ? h('p', { class: 'plato-muted', text: `Tu plan de ejercicio empieza el ${longDate(plan.start_date).toLowerCase()}.` }) : dayView(pd?.day),
+      pd?.day ? done : null,
       plan.notes ? h('p', { class: 'plato-muted plato-small plato-tr-notes', text: plan.notes }) : null);
     box.hidden = false;
+    if (!pd?.day) return;
+    let [rec] = await list('training_logs', { filter: `patient = ${q(me.id)} && date = ${q(today)}`, perPage: 1 }).catch(() => []);
+    const paint = (editing = false) => {
+      if (!rec || editing) {
+        if (!editing) {
+          done.replaceChildren(h('button', { class: 'btn', type: 'button', id: 'tr-done', onclick: () => paint(true) }, icon('check', 16), 'Lo hice'));
+          return;
+        }
+        const comment = h('textarea', { class: 'textarea', id: 'tr-comment', rows: 2, maxlength: 500, placeholder: 'Opcional: ¿cómo te fue? (por ejemplo, “me dolió la rodilla en la sentadilla”)' });
+        comment.value = rec?.comment || '';
+        const minutes = h('input', { class: 'input', type: 'number', id: 'tr-minutes', min: '0', max: '600', step: '5', inputmode: 'numeric', value: rec?.minutes || '', placeholder: 'Ej. 45' });
+        const err = h('p', { class: 'plato-form-error', role: 'alert', hidden: true });
+        const save = h('button', { class: 'btn', type: 'submit', id: 'tr-save' }, 'Guardar');
+        done.replaceChildren(h('form', { class: 'plato-stack-sm plato-tr-form', novalidate: true, onsubmit: async (e) => {
+          e.preventDefault(); err.hidden = true;
+          const m = minutes.value === '' ? 0 : Number(minutes.value);
+          if (!Number.isInteger(m) || m < 0 || m > 600) { err.textContent = 'Los minutos van de 0 a 600.'; err.hidden = false; minutes.focus(); return; }
+          const bodyR = { comment: comment.value.trim(), minutes: m };
+          try { rec = await busyBtn(save, () => (rec ? update('training_logs', rec.id, bodyR) : create('training_logs', { ...bodyR, patient: me.id, date: today }))); }
+          catch (er) { err.textContent = er.message; err.hidden = false; return; }
+          toast(m ? '¡Bien hecho! Cuenta para tu meta de actividad.' : '¡Bien hecho!');
+          paint(); renderWeek().catch(() => {});
+        } },
+          h('div', { class: 'field' }, h('label', { for: 'tr-comment', text: 'Comentario para tu nutrióloga/o' }), comment),
+          h('div', { class: 'field' }, h('label', { for: 'tr-minutes' }, 'Minutos ', h('span', { class: 'plato-muted plato-small', text: '(opcional, cuentan para tu meta de actividad)' })), minutes),
+          err,
+          h('div', { class: 'plato-row' }, save, h('button', { class: 'btn', 'data-variant': 'outline', type: 'button', onclick: () => paint() }, 'Cancelar'))));
+        comment.focus();
+        return;
+      }
+      const replied = hasFeedback(rec);
+      done.replaceChildren(
+        h('p', { class: 'plato-tr-did' }, h('span', { class: 'plato-meal-status is-seen' }, icon('check', 14), 'Lo hiciste'), rec.minutes ? h('span', { class: 'plato-muted', text: ` · ${rec.minutes} min` }) : null),
+        rec.comment ? h('p', { class: 'plato-log-note', text: `“${rec.comment}”` }) : null,
+        replied ? feedbackEl(rec, { from: 'Tu nutrióloga/o', isNew: isNewSince(rec, trSince) }) : null,
+        replied ? null : h('div', { class: 'plato-row' },
+          h('button', { class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', type: 'button', id: 'tr-edit', onclick: () => paint(true) }, 'Editar'),
+          h('button', { class: 'btn', 'data-variant': 'ghost', 'data-size': 'sm', type: 'button', id: 'tr-undo', onclick: async () => {
+            if (!confirm('¿Quitar “Lo hice” de hoy?')) return;
+            try { await remove('training_logs', rec.id); } catch (er) { toast(er.message, 'error'); return; }
+            rec = null; paint(); renderWeek().catch(() => {});
+          } }, 'Quitar')));
+      if (replied) markSeen('training', [rec.feedback_at]);
+    };
+    paint();
+  }).catch(() => {});
+  // earlier days' replies on training join "Retroalimentación de tu nutrióloga/o"
+  const from = new Date(); from.setDate(from.getDate() - 14);
+  list('training_logs', { filter: `patient = ${q(me.id)} && feedback_at != "" && date != ${q(today)} && date >= ${q(localDate(from))}`, sort: '-feedback_at', perPage: 30 }).then((older) => {
+    if (!older.length) return;
+    const fbList = document.getElementById('fb-list');
+    document.getElementById('fb-section').hidden = false;
+    for (const l of older) fbList.append(h('li', { class: 'plato-fb-item' }, h('span', { class: 'plato-activity-icon' }, icon('activity', 20)),
+      h('div', {}, h('strong', { class: 'plato-small', text: `Entrenamiento: ${l.title} · ${longDate(l.date)}` }), feedbackEl(l, { from: 'Tu nutrióloga/o', isNew: isNewSince(l, trSince) }))));
+    markSeen('training', older.map((l) => l.feedback_at));
   }).catch(() => {});
 }
+async function busyBtn(btn, fn) { btn.disabled = true; try { return await fn(); } finally { btn.disabled = false; } }

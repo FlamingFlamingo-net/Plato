@@ -42,7 +42,7 @@ function build() {
 }
 
 const collectionOf = (rec) => rec.collectionName;
-const isMeal = (rec) => collectionOf(rec) === 'meal_logs';
+const isMeal = (rec) => collectionOf(rec) === 'meal_logs' || collectionOf(rec) === 'training_logs';   // stars: meals and training days
 
 export function openFeedback(rec, { title, onSaved }) {
   build();

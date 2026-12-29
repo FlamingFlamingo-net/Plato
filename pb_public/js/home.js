@@ -15,7 +15,7 @@ offlineBanner();
 const me = await requireRole('nutritionists');
 document.getElementById('sign-out').addEventListener('click', signOut);
 
-const COLL = { meal: 'meal_logs', mealphoto: 'meal_logs', mealplain: 'meal_logs', activity: 'activity_logs', progress: 'progress_photos', mood: 'mood_logs' };
+const COLL = { meal: 'meal_logs', mealphoto: 'meal_logs', mealplain: 'meal_logs', activity: 'activity_logs', training: 'training_logs', progress: 'progress_photos', mood: 'mood_logs' };
 // Fotos shows meal logs with a photo only (checks have none); same collection, its own page cursor.
 // Mood: only low days or days with a note reach Inicio (spec "Feature: Mood check-in"); good days add no noise.
 const MOOD_SHOWN = ' && (mood <= 2 || note != "")';
@@ -48,7 +48,7 @@ renderBanner();
 // ---------- Data ----------
 let patients = [];
 let pmap = {};
-let unseen = { meal: [], activity: [], progress: [], mood: [] };
+let unseen = { meal: [], activity: [], training: [], progress: [], mood: [] };
 let withDiet = new Set();
 let recentMeals = new Set();
 let behind = { meal: [], act: [] }; // last full week below the goal (spec "Weekly goals": grouped, never per-patient rows)
@@ -61,9 +61,9 @@ let limit = PAGE;
 let shownItems = [];   // what the cards show now (for "Marcar todo como visto")
 let loadedAt = 0;
 
-const typesFor = (tab, filter) => tab === 'activity' ? ['activity']
+const typesFor = (tab, filter) => tab === 'activity' ? ['activity', 'training']
   : tab === 'photos' ? (filter === 'progress' ? ['progress'] : filter === 'meal' ? ['mealphoto'] : ['mealphoto', 'progress'])
-  : ['meal', 'activity', 'progress', 'mood'];
+  : ['meal', 'activity', 'training', 'progress', 'mood'];
 
 async function fetchPage(type) {
   const p = pools[type];
@@ -98,7 +98,7 @@ async function loadAll() {
   const since = new Date(); since.setDate(since.getDate() - 2); // today and the 2 days before = "3 days"
   // Bare checks (no photo) are not counted as new: they would flood the counts (spec "Weekly goals", slice 1).
   const unseenOf = (t) => list(COLL[t], { filter: `seen_at = "" && patient.archived_at = ""${t === 'meal' ? ' && (photo != "" || slot = "extra")' : t === 'mood' ? MOOD_SHOWN : ''}`, fields: t === 'meal' ? 'id,patient,photo' : 'id,patient', perPage: 500 });
-  const [ps, diets, recent, um, ua, up, uo, tpls, archivedPatients, ingredientTotal, ingredientExample, dishTotal, dishOld, mpTotal, mpOld, exTotal, rtTotal, rtOld] = await Promise.all([
+  const [ps, diets, recent, um, ua, up, uo, tpls, archivedPatients, ingredientTotal, ingredientExample, dishTotal, dishOld, mpTotal, mpOld, exTotal, rtTotal, rtOld, ut] = await Promise.all([
     list('patients', { filter: 'archived_at = ""', fields: 'id,name,birth_date,joined,service,meal_goal_days,meal_goal_per_day,activity_goal_days,activity_goal_min,goal_history', sort: 'name', perPage: 500 }),
     list('diets', { fields: 'patient,meals,snacks', perPage: 500 }),
     list('meal_logs', { filter: `date >= ${q(localDate(since))} && patient.archived_at = ""`, fields: 'patient', perPage: 500 }),
@@ -114,12 +114,13 @@ async function loadAll() {
     count('exercises', 'archived_at = ""').catch(() => 0),
     count('routines', 'archived_at = ""').catch(() => 0),
     count('routines', 'archived_at != ""').catch(() => 0),
+    unseenOf('training').catch(() => []),
   ]);
   patients = ps;
   pmap = Object.fromEntries(ps.map((p) => [p.id, p]));
   withDiet = new Set(diets.map((d) => d.patient));
   recentMeals = new Set(recent.map((m) => m.patient));
-  unseen = { meal: um, activity: ua, progress: up, mood: uo };
+  unseen = { meal: um, activity: ua, training: ut, progress: up, mood: uo };
   templateCount = tpls.filter((x) => !x.archived_at).length;
   templateArchived = tpls.length - templateCount;
   patientArchived = archivedPatients;
@@ -132,12 +133,13 @@ async function loadAll() {
   // Last full week (Monday to Sunday before this one)
   const lastMon = addDays(mondayOf(), -7), lastSun = addDays(lastMon, 6);
   const wf = `date >= ${q(lastMon)} && date <= ${q(lastSun)} && patient.archived_at = ""`;
-  const [wm, wa] = await Promise.all([
+  const [wm, wa, wt] = await Promise.all([
     list('meal_logs', { filter: wf, fields: 'patient,date,slot', perPage: 1000 }),
     list('activity_logs', { filter: wf, fields: 'patient,date,minutes', perPage: 1000 }),
+    list('training_logs', { filter: `${wf} && minutes > 0`, fields: 'patient,date,minutes', perPage: 1000 }).catch(() => []),
   ]);
   const by = (rows) => rows.reduce((m, r) => ((m[r.patient] ||= []).push(r), m), {});
-  const mm = by(wm), am = by(wa), dm = Object.fromEntries(diets.map((d) => [d.patient, d]));
+  const mm = by(wm), am = by([...wa, ...wt]), dm = Object.fromEntries(diets.map((d) => [d.patient, d]));
   behind = { meal: [], act: [] };
   for (const p of ps) {
     if (!p.joined) continue; // not using the app yet: its own setup row
@@ -209,8 +211,8 @@ function groupCard(g) {
 // ---------- Tabs (upgrades 3, 4, 6, 7, 8) ----------
 const unseenCount = (types) => types.reduce((n, t) => n + unseen[t].length, 0);
 const TABS = [
-  { id: 'recent', label: 'Recientes', hint: 'Lo más nuevo', icon: 'clock', count: () => unseenCount(['meal', 'activity', 'progress', 'mood']), unit: 'sin ver' },
-  { id: 'activity', label: 'Actividades', hint: 'Ejercicio registrado', icon: 'activity', count: () => unseenCount(['activity']), unit: 'sin ver' },
+  { id: 'recent', label: 'Recientes', hint: 'Lo más nuevo', icon: 'clock', count: () => unseenCount(['meal', 'activity', 'training', 'progress', 'mood']), unit: 'sin ver' },
+  { id: 'activity', label: 'Actividades', hint: 'Ejercicio registrado', icon: 'activity', count: () => unseenCount(['activity', 'training']), unit: 'sin ver' },
   { id: 'photos', label: 'Fotos', hint: 'Comidas y progreso', icon: 'image', count: () => unseenCount(['meal', 'progress']), unit: 'sin ver' },
   { id: 'catalog', label: 'Catálogo', hint: 'Tus listas', icon: 'book', count: () => 0 },
   { id: 'pending', label: 'Pendientes', hint: 'Esperan tu acción', icon: 'list', count: () => pendingItems().length + pendingGroups().length, unit: 'pendientes' },
@@ -229,8 +231,8 @@ if (urlView === recentView) localStorage.setItem(VIEW_KEY, recentView);
 const SECTIONS = [
   { id: 'photo', label: 'Con foto', types: ['mealphoto', 'progress'], empty: 'Nada nuevo con foto.',
     unseen: () => unseen.meal.filter((m) => m.photo).length + unseen.progress.length },
-  { id: 'plain', label: 'Sin foto', types: ['mealplain', 'activity', 'mood'], empty: 'Nada nuevo sin foto.', compact: true,
-    unseen: () => unseen.meal.filter((m) => !m.photo).length + unseen.activity.length + unseen.mood.length },
+  { id: 'plain', label: 'Sin foto', types: ['mealplain', 'activity', 'training', 'mood'], empty: 'Nada nuevo sin foto.', compact: true,
+    unseen: () => unseen.meal.filter((m) => !m.photo).length + unseen.activity.length + unseen.training.length + unseen.mood.length },
 ];
 const sectionLimit = { photo: PAGE, plain: PAGE };
 
@@ -303,7 +305,7 @@ function select(id, focus) {
 
 // ---------- Hoy (upgrade 5) ----------
 function renderToday() {
-  const all = ['meal', 'activity', 'progress', 'mood'].flatMap((t) => unseen[t]);
+  const all = ['meal', 'activity', 'training', 'progress', 'mood'].flatMap((t) => unseen[t]);
   const people = new Set(all.map((r) => r.patient)).size;
   const quiet = patients.filter((p) => p.joined && !recentMeals.has(p.id)).length;
   const noApp = patients.filter((p) => !p.joined).length;
@@ -353,7 +355,8 @@ function seenControl(l) {
     },
   }, icon('eye', 16), 'Marcar vista');
 }
-const titleOf = (l) => l.type === 'meal' ? SLOT_LABEL[l.slot] : l.type === 'progress' ? `Foto de progreso · ${POSE_LABEL[l.pose]}` : l.type === 'mood' ? `Ánimo: ${moodLabel(l.mood)}` : 'Actividad física';
+const titleOf = (l) => l.type === 'meal' ? SLOT_LABEL[l.slot] : l.type === 'progress' ? `Foto de progreso · ${POSE_LABEL[l.pose]}` : l.type === 'mood' ? `Ánimo: ${moodLabel(l.mood)}` : l.type === 'training' ? `Entrenamiento: ${l.title}` : 'Actividad física';
+const trainingDetail = (l) => [`${l.exercises} ${l.exercises === 1 ? 'ejercicio' : 'ejercicios'}`, l.minutes ? `${l.minutes} min` : '', `semana ${l.week}`].filter(Boolean).join(' · ');
 
 // Every card has the same anatomy (owner comments, 2026-11-25): header / photo (photo cards) / title / detail / note or feedback /
 // one row of buttons in the same style. Only what is inside changes from one kind to another.
@@ -362,10 +365,12 @@ function card(l) {
   const title = l.type === 'meal' && !photo ? (l.slot === 'extra' ? 'Comida extra' : SLOT_LABEL[l.slot]) : l.type === 'mood' ? 'Ánimo' : titleOf(l);
   const detail = l.type === 'mood' ? h('p', { class: 'plato-log-detail' }, face(l.mood, 18), h('span', { text: moodLabel(l.mood) }))
     : l.type === 'activity' ? h('p', { class: 'plato-log-detail plato-activity-summary', text: activitySummary(l) })
+    : l.type === 'training' ? h('p', { class: 'plato-log-detail plato-activity-summary' }, h('span', { class: 'plato-ate', text: 'lo hizo' }), h('span', { text: ` ${trainingDetail(l)}` }))
     : l.type === 'meal' && !photo && l.slot !== 'extra' ? h('p', { class: 'plato-log-detail' }, h('span', { class: 'plato-ate', text: 'lo comió' }))
     : null;
-  const note = l.note ? h('p', { class: 'plato-log-note', text: l.type === 'mood' ? `“${l.note}”` : l.note }) : null;
-  const kind = l.type === 'mood' ? ' plato-log-card--mood' : l.type === 'activity' ? ' plato-log-card--activity' : l.type === 'progress' ? ' plato-log-card--progress' : !photo ? ' plato-log-card--check' : '';
+  const said = l.type === 'training' ? l.comment : l.note;
+  const note = said ? h('p', { class: 'plato-log-note', text: l.type === 'mood' || l.type === 'training' ? `“${said}”` : said }) : null;
+  const kind = l.type === 'mood' ? ' plato-log-card--mood' : l.type === 'activity' || l.type === 'training' ? ' plato-log-card--activity' : l.type === 'progress' ? ' plato-log-card--progress' : !photo ? ' plato-log-card--check' : '';
   let pic = null;
   if (photo) {
     const img = h('img', { alt: `${title} de ${pmap[l.patient]?.name || 'tu paciente'}`, loading: 'lazy', width: 400, height: 300 });
@@ -382,8 +387,9 @@ function card(l) {
       },
     }, img);
   }
-  const feedback = photo ? feedbackEl(l) : null;
-  const buttons = photo ? actions(feedbackControls(l, { title, onSaved: () => reload() }), hasFeedback(l) ? null : seenControl(l)) : actions(seenControl(l));
+  const replies = photo || l.type === 'training';   // the same ★ + text feedback as meal photos (Planes de ejercicio s3)
+  const feedback = replies ? feedbackEl(l) : null;
+  const buttons = replies ? actions(feedbackControls(l, { title, onSaved: () => reload() }), hasFeedback(l) ? null : seenControl(l)) : actions(seenControl(l));
   return h('li', { class: `plato-log-card${kind}`, dataset: { id: l.id } },
     head(l), pic,
     h('div', { class: 'plato-log-body' },

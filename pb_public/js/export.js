@@ -46,7 +46,8 @@ try {
   const appts = await list('appointments', { filter: `patient = ${pid}`, sort: 'starts_at', perPage: 500 });
   const apptNotes = await notesFor(appts.map((x) => x.id));
   const [training] = await list('training_plans', { filter: `patient = ${pid}`, perPage: 1 }).catch(() => []);
-  data = { patient, measurements, diet, logs, notes, acts, progress, appts, apptNotes, moods, training };
+  const trainingLogs = await list('training_logs', { filter: `patient = ${pid}`, sort: 'date', perPage: 500 }).catch(() => []);
+  data = { patient, measurements, diet, logs, notes, acts, progress, appts, apptNotes, moods, training, trainingLogs };
   document.title = `Datos de ${patient.name} — AHT Fitness`;
   await render();
   statusEl.hidden = true;
@@ -135,6 +136,11 @@ async function render() {
             d ? `${d.title || 'Entrenamiento'}${d.items?.length ? ' — ' + d.items.map((l) => `${l.name} ${trainingLine(l)}`).join('; ') : ''}` : 'descanso'); })))))
         : h('p', { class: 'doc-empty', text: 'Sin plan de ejercicio.' })),
 
+    section(`Entrenamientos hechos (${(data.trainingLogs || []).length})`,
+      (data.trainingLogs || []).length ? h('ul', {}, ...data.trainingLogs.map((x) => h('li', {}, h('strong', { text: `${shortDate(x.date)} · ${x.title}` }),
+        [x.minutes ? ` · ${x.minutes} min` : '', x.comment ? ` · “${x.comment}”` : '', feedbackText(x) ? ` · Respuesta: ${feedbackText(x)}` : ''].join(''))))
+        : h('p', { class: 'doc-empty', text: 'Sin entrenamientos marcados.' })),
+
     section(`Comidas registradas (${logs.length})`,
       logs.length ? h('div', { class: 'doc-logs' }, ...photoCards) : h('p', { class: 'doc-empty', text: 'Sin comidas registradas.' })),
 
@@ -186,7 +192,7 @@ function goalsSection() {
   const { patient, diet, logs, acts } = data;
   const kinds = kindsFor(patient);
   if (!kinds.length) return null;
-  const gd = { diet, idx: indexLogs(logs, acts) };
+  const gd = { diet, idx: indexLogs(logs, [...acts, ...(data.trainingLogs || []).filter((x) => x.minutes > 0)]) };
   return section(`Metas semanales (${SERVICE_LABEL[patient.service] || '—'})`,
     ...kinds.map((k) => {
       const { weeks } = weeklyChart(k, patient, gd);

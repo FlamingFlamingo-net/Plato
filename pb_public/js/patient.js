@@ -576,12 +576,13 @@ photoDialog.addEventListener('click', (e) => { if (e.target === photoDialog) pho
 // Meals and physical activity in one feed, newest first (date, then time sent).
 let logs = [];
 async function loadLogs() {
-  const [meals, acts, progress] = await Promise.all([
+  const [meals, acts, progress, training] = await Promise.all([
     list('meal_logs', { filter: `patient = ${pid}`, sort: '-date,-created', perPage: 120 }),
     list('activity_logs', { filter: `patient = ${pid}`, sort: '-date,-created', perPage: 120 }),
     list('progress_photos', { filter: `patient = ${pid}`, sort: '-date,-created', perPage: 120 }),
+    list('training_logs', { filter: `patient = ${pid}`, sort: '-date,-created', perPage: 120 }).catch(() => []),
   ]);
-  logs = [...meals.map((l) => ({ ...l, type: 'meal' })), ...acts.map((a) => ({ ...a, type: 'activity' })),
+  logs = [...meals.map((l) => ({ ...l, type: 'meal' })), ...acts.map((a) => ({ ...a, type: 'activity' })), ...training.map((x) => ({ ...x, type: 'training' })),
     ...progress.map((p) => ({ ...p, type: 'progress' }))]
     .sort((x, y) => (y.date + y.created).localeCompare(x.date + x.created));
   // Bare checks (no photo) don't count as new: they would flood the badge (spec "Weekly goals", slice 1).
@@ -676,8 +677,19 @@ async function renderLogs() {
       lastDay = l.date;
       feed.append(h('li', { class: 'plato-feed-day', text: longDate(l.date) }));
     }
-    const coll = { meal: 'meal_logs', activity: 'activity_logs', progress: 'progress_photos' }[l.type];
+    const coll = { meal: 'meal_logs', activity: 'activity_logs', progress: 'progress_photos', training: 'training_logs' }[l.type];
     const seenBtn = seenControl(l, coll);
+    if (l.type === 'training') {   // "Lo hice" (Planes de ejercicio s3): ★ + text feedback like meal photos
+      feed.append(h('li', { class: 'plato-log-card plato-log-card--activity', dataset: { training: l.id } },
+        h('div', { class: 'plato-row plato-row--between' },
+          h('span', { class: 'plato-row' }, h('span', { class: 'plato-activity-icon' }, icon('activity', 18)), h('strong', { text: `Entrenamiento: ${l.title}` })),
+          h('span', { class: 'plato-muted plato-small', text: timeOf(l.created) })),
+        h('p', { class: 'plato-activity-summary', text: [`${l.exercises} ${l.exercises === 1 ? 'ejercicio' : 'ejercicios'}`, l.minutes ? `${l.minutes} min` : '', `semana ${l.week}`].filter(Boolean).join(' · ') }),
+        l.comment ? h('p', { class: 'plato-log-note', text: `“${l.comment}”` }) : null,
+        feedbackEl(l),
+        h('div', { class: 'plato-row' }, feedbackControls(l, { title: `Entrenamiento: ${l.title}`, readOnly: closed, onSaved: () => loadLogs() }), hasFeedback(l) ? null : seenBtn)));
+      continue;
+    }
     if (l.type === 'activity') {
       feed.append(h('li', { class: 'plato-log-card plato-log-card--activity' },
         h('div', { class: 'plato-row plato-row--between' },
@@ -743,7 +755,7 @@ function seenControl(l, coll) {
   if (closed) return h('span', { class: 'badge', 'data-variant': 'outline', text: 'Sin ver' });
   return h('button', {
     class: 'btn', 'data-size': 'sm', type: 'button',
-    'aria-label': `Marcar vista: ${l.type === 'meal' ? SLOT_LABEL[l.slot] : l.type === 'progress' ? `foto de progreso, ${POSE_LABEL[l.pose]}` : activitySummary(l)}`,
+    'aria-label': `Marcar vista: ${l.type === 'meal' ? SLOT_LABEL[l.slot] : l.type === 'progress' ? `foto de progreso, ${POSE_LABEL[l.pose]}` : l.type === 'training' ? `entrenamiento ${l.title}` : activitySummary(l)}`,
     onclick: async (ev) => {
       try {
         await busy(ev.currentTarget, () => update(coll, l.id, { seen_at: new Date().toISOString().replace('T', ' ') }));

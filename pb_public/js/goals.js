@@ -70,12 +70,13 @@ export function weekOf(kind, patient, diet, idx, monday) {
 // Fetch what the goals need for one patient: diet + meal and activity logs since `fromMonday`.
 export async function loadGoalData(patientId, fromMonday) {
   const f = `patient = ${q(patientId)} && date >= ${q(fromMonday)}`;
-  const [[diet], meals, acts] = await Promise.all([
+  const [[diet], meals, acts, training] = await Promise.all([
     list('diets', { filter: `patient = ${q(patientId)}`, fields: 'meals,snacks' }),
     list('meal_logs', { filter: f, fields: 'date,slot', perPage: 500 }),
     list('activity_logs', { filter: f, fields: 'date,minutes,distance_km', perPage: 500 }),
+    list('training_logs', { filter: `${f} && minutes > 0`, fields: 'date,minutes', perPage: 500 }).catch(() => []),
   ]);
-  return { diet, idx: indexLogs(meals, acts) };
+  return { diet, idx: indexLogs(meals, [...acts, ...training]) };   // "Lo hice" minutes count as activity (Planes de ejercicio s3)
 }
 
 // Which goal rows to show: a goal that is on, or a service that includes it (then totals only).

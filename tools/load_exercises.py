@@ -44,7 +44,7 @@ def call(method, path, body=None):
 rows, errors, seen = [], [], set()
 with open(args.csv, encoding="utf-8-sig", newline="") as f:
     for i, r in enumerate(csv.DictReader(f), start=2):
-        name = " ".join((r.get("name") or "").split())
+        name = " ".join(unicodedata.normalize("NFC", r.get("name") or "").split())   # one way to write accents
         group = key(r.get("muscle_group"))
         video = (r.get("video_url") or "").strip()
         if not name:
@@ -58,7 +58,7 @@ with open(args.csv, encoding="utf-8-sig", newline="") as f:
         if name.lower() in seen:
             errors.append(f"Line {i}: {name!r} is repeated."); continue
         seen.add(name.lower())
-        rows.append({"name": name, "muscle_group": group, "pattern": " ".join((r.get("pattern") or "").split())[:80], "video_url": video})
+        rows.append({"name": name, "muscle_group": group, "pattern": " ".join(unicodedata.normalize("NFC", r.get("pattern") or "").split())[:80], "video_url": video})
 if errors:
     print("\n".join(errors)); sys.exit(f"{len(errors)} problem(s); nothing saved.")
 
@@ -67,7 +67,7 @@ have, page = {}, 1
 while True:
     r = call("GET", f"/api/collections/exercises/records?perPage=200&page={page}&filter={urllib.parse.quote(flt)}")
     for x in r["items"]:
-        have[x["name"].lower()] = x
+        have[unicodedata.normalize("NFC", x["name"]).lower()] = x   # older loads may hold decomposed accents
     if page >= r["totalPages"]:
         break
     page += 1

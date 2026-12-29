@@ -9,8 +9,9 @@ function fail(m) { throw new BadRequestError(m); }
 function jget(r, k) {   // a json field read as text, then parsed (r.get returns raw bytes)
   try { const v = JSON.parse(r.getString(k)); return v === null ? null : v; } catch (_) { return null; }
 }
+// one way to write accents (NFC): the client's sheet mixes "ó" with "o" + a combining accent, which look the same but differ
 const text = (v, max, what) => {
-  const s = String(v === null || v === undefined ? "" : v).replace(/\s+/g, " ").trim();
+  const s = String(v === null || v === undefined ? "" : v).normalize("NFC").replace(/\s+/g, " ").trim();
   if (s.length > max) fail(`${what}: máximo ${max} caracteres.`);
   return s;
 };
@@ -106,4 +107,42 @@ function stampArchive(r, o) {
   if (is && was) r.set("archived_at", o.getString("archived_at"));
 }
 
-module.exports = { checkExercise, buildRoutine, buildItems, buildPlan, stampArchive, MAX_ITEMS, MAX_SETS, MAX_WEEKS, RER };
+// "Lo hice" (slice s3): which plan day a date is (same rule as the screen, js/training.js planDay): the week of start_date is
+// week 1, after the last week the last week repeats; null = before the start or a rest day.
+function planDayOf(plan, ymd) {
+  const dayNum = (s) => Math.floor(Date.parse(s + "T00:00:00Z") / 86400000);
+  const wd = (s) => ((new Date(s + "T00:00:00Z").getUTCDay() + 6) % 7) + 1;
+  let weeks = null;
+  try { weeks = JSON.parse(plan.getString("weeks")); } catch (_) { weeks = null; }
+  const start = plan.getString("start_date");
+  if (!Array.isArray(weeks) || !weeks.length || !start || dayNum(ymd) < dayNum(start)) return null;
+  const raw = Math.floor(((dayNum(ymd) - (wd(ymd) - 1)) - (dayNum(start) - (wd(start) - 1))) / 7);
+  const week = Math.min(raw, weeks.length - 1), weekday = wd(ymd);
+  const day = weeks[week] && weeks[week][String(weekday)];
+  return day ? { week: week + 1, weekday, day } : null;
+}
+function checkTrainingLog(app, r, isNew) {
+  r.set("comment", text(r.getString("comment"), 500, "Comentario"));
+  const m = r.get("minutes");
+  if (m !== null && m !== undefined && m !== "" && (!Number.isInteger(Number(m)) || Number(m) < 0 || Number(m) > 600)) fail("Los minutos van de 0 a 600.");
+  if (!isNew) return;
+  let patient;
+  try { patient = app.findRecordById("patients", r.getString("patient")); } catch (_) { fail("Ese paciente no existe."); }
+  const svc = patient.getString("service");
+  if (svc !== "training" && svc !== "both") fail("Tu plan no incluye entrenamiento.");
+  const date = r.getString("date");
+  const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const now = Date.now();
+  if (date > ymd(now + 864e5)) fail("La fecha no puede ser en el futuro.");
+  if (date < ymd(now - 3 * 864e5)) fail("Solo puedes marcar entrenamientos de hoy o ayer.");
+  let plan;
+  try { plan = app.findFirstRecordByFilter("training_plans", "patient = {:p}", { p: patient.id }); } catch (_) { fail("Aún no tienes plan de ejercicio."); }
+  const pd = planDayOf(plan, date);
+  if (!pd) fail("Ese día no tiene entrenamiento en tu plan.");
+  r.set("title", pd.day.title || "Entrenamiento");
+  r.set("week", pd.week);
+  r.set("weekday", pd.weekday);
+  r.set("exercises", (pd.day.items || []).length);
+}
+
+module.exports = { checkExercise, buildRoutine, buildItems, buildPlan, planDayOf, checkTrainingLog, stampArchive, MAX_ITEMS, MAX_SETS, MAX_WEEKS, RER };
